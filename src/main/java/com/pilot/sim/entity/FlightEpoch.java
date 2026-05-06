@@ -19,15 +19,15 @@ public class FlightEpoch {
     @JoinColumn(name = "flight_id", nullable = false)
     private Flight flight;
 
-    private String crew;
-    private String seat;
-    private String scenario;
+    private Float crew;
+    private Float seat;
+    private Float scenario;
 
     @Column(name = "epoch_index")
     private Integer epochIndex;
 
     @Column(name = "event_label")
-    private String eventLabel;
+    private Float eventLabel;
 
     @Column(name = "stress_probability")
     private Float stressProbability;
