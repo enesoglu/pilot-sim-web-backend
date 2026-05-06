@@ -1,0 +1,53 @@
+package com.pilot.sim.dto.response;
+
+import lombok.Data;
+
+@Data
+public class FlightEpochResponse {
+    private Long id;
+    private Long flightId;
+    private Float crew;
+    private Float seat;
+    private Float scenario;
+    private Integer epochIndex;
+    private Float eventLabel;
+    private Float stressProbability;
+    private Float loadProbability;
+    private Float beatsPerMin;
+    private Float beatsPerMinAnchoredZ;
+    private Float hrVarAnchoredZ;
+    private Float gazeVarianceAnchoredZ;
+    private Float gazeVelAvgAnchoredZ;
+    private Float pupilDAvgAnchoredZ;
+    private Float taskLoadIndexSpecAnchoredZ;
+    private Float engagementIndexSpecAnchoredZ;
+    private Float hrHrvRatioAnchoredZ;
+    private Float taskLoadSqAnchoredZ;
+    private Float beatsPerMinAnchoredLag1Z;
+    private Float beatsPerMinAnchoredLag2Z;
+    private Float beatsPerMinAnchoredGradZ;
+    private Float hrVarAnchoredLag1Z;
+    private Float hrVarAnchoredLag2Z;
+    private Float hrVarAnchoredGradZ;
+    private Float gazeVarianceAnchoredLag1Z;
+    private Float gazeVarianceAnchoredLag2Z;
+    private Float gazeVarianceAnchoredGradZ;
+    private Float gazeVelAvgAnchoredLag1Z;
+    private Float gazeVelAvgAnchoredLag2Z;
+    private Float gazeVelAvgAnchoredGradZ;
+    private Float pupilDAvgAnchoredLag1Z;
+    private Float pupilDAvgAnchoredLag2Z;
+    private Float pupilDAvgAnchoredGradZ;
+    private Float taskLoadIndexSpecAnchoredLag1Z;
+    private Float taskLoadIndexSpecAnchoredLag2Z;
+    private Float taskLoadIndexSpecAnchoredGradZ;
+    private Float engagementIndexSpecAnchoredLag1Z;
+    private Float engagementIndexSpecAnchoredLag2Z;
+    private Float engagementIndexSpecAnchoredGradZ;
+    private Float hrHrvRatioAnchoredLag1Z;
+    private Float hrHrvRatioAnchoredLag2Z;
+    private Float hrHrvRatioAnchoredGradZ;
+    private Float taskLoadSqAnchoredLag1Z;
+    private Float taskLoadSqAnchoredLag2Z;
+    private Float taskLoadSqAnchoredGradZ;
+}
