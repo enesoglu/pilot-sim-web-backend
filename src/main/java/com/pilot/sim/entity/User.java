@@ -21,7 +21,9 @@ public class User {
 
     private String email;
     private String password;
-    private String role;
+    
+    @Enumerated(EnumType.STRING)
+    private Role role;
 
     @Column(name = "full_name")
     private String fullName;
