@@ -1,0 +1,100 @@
+package com.pilot.sim.service;
+
+import com.pilot.sim.dto.fastapi.CognitivePredictResponse;
+import com.pilot.sim.dto.fastapi.ProcessFlightResponse;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.stereotype.Service;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestTemplate;
+
+@Slf4j
+@Service
+public class FastApiClient {
+
+    private final RestClient    restClient;
+    private final RestTemplate  restTemplate;
+    private final String        baseUrl;
+
+    public FastApiClient(
+            RestClient  fastapiRestClient,
+            @Qualifier("fastapiRestTemplate") RestTemplate fastapiRestTemplate,
+            @Value("${fastapi.url:http://localhost:8001}") String fastapiUrl) {
+        this.restClient   = fastapiRestClient;
+        this.restTemplate = fastapiRestTemplate;
+        this.baseUrl      = fastapiUrl;
+    }
+
+    /**
+     * CSV byte'larını FastAPI'ye multipart olarak gönder.
+     * RestTemplate kullanılır — multipart/form-data için daha güvenilir.
+     * Corresponds to: POST /process
+     */
+    public ProcessFlightResponse processFlightFile(byte[] fileBytes, String filename, String crewId, Long flightId) {
+        final String fname = (filename != null && !filename.isEmpty()) ? filename : "upload.csv";
+
+        ByteArrayResource fileResource = new ByteArrayResource(fileBytes) {
+            @Override public String getFilename() { return fname; }
+        };
+
+        MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
+        body.add("file",      fileResource);
+        body.add("crew_id",   crewId);
+        body.add("flight_id", String.valueOf(flightId));
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+
+        HttpEntity<MultiValueMap<String, Object>> request = new HttpEntity<>(body, headers);
+
+        ResponseEntity<ProcessFlightResponse> response = restTemplate.postForEntity(
+                baseUrl + "/process",
+                request,
+                ProcessFlightResponse.class
+        );
+
+        return response.getBody();
+    }
+
+    /**
+     * Get SHAP explanation for a single epoch.
+     * Corresponds to: POST /cognitive/predict
+     */
+    public CognitivePredictResponse getCognitivePrediction(String crewId, int epochIdx, int topN) {
+        var requestBody = new java.util.HashMap<String, Object>();
+        requestBody.put("crew_id",   crewId);
+        requestBody.put("epoch_idx", epochIdx);
+        requestBody.put("top_n",     topN);
+
+        return restClient.post()
+                .uri("/cognitive/predict")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(requestBody)
+                .retrieve()
+                .body(CognitivePredictResponse.class);
+    }
+
+    /**
+     * Health check — returns true if FastAPI is reachable.
+     */
+    public boolean isHealthy() {
+        try {
+            var response = restClient.get()
+                    .uri("/health")
+                    .retrieve()
+                    .body(String.class);
+            return response != null;
+        } catch (Exception e) {
+            log.warn("FastAPI health check failed: {}", e.getMessage());
+            return false;
+        }
+    }
+}

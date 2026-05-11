@@ -73,4 +73,10 @@ public class FlightAnalysis {
 
     @Column(name = "av_res_score")
     private Float avResScore;
+
+    @Column(name = "stress_model_ok")
+    private Boolean stressModelOk;
+
+    @Column(name = "load_model_ok")
+    private Boolean loadModelOk;
 }

@@ -25,4 +25,6 @@ public class FlightAnalysisResponse {
     private Float ersScore;
     private Float seScore;
     private Float avResScore;
+    private Boolean stressModelOk;
+    private Boolean loadModelOk;
 }

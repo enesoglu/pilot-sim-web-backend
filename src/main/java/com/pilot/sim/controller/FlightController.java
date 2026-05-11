@@ -1,0 +1,95 @@
+package com.pilot.sim.controller;
+
+import com.pilot.sim.dto.fastapi.CognitivePredictResponse;
+import com.pilot.sim.dto.response.FlightAnalysisResponse;
+import com.pilot.sim.dto.response.FlightEpochResponse;
+import com.pilot.sim.dto.response.FlightResponse;
+import com.pilot.sim.service.FastApiClient;
+import com.pilot.sim.service.FlightService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/flights")
+@RequiredArgsConstructor
+public class FlightController {
+
+    private final FlightService  flightService;
+    private final FastApiClient  fastApiClient;
+
+    /**
+     * Upload a flight CSV for analysis.
+     *
+     * POST /api/flights/upload
+     * Content-Type: multipart/form-data
+     * Fields: file, userId, scenarioId, crewId
+     */
+    @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<FlightResponse> upload(
+            @RequestPart("file")       MultipartFile file,
+            @RequestParam("userId")    Long userId,
+            @RequestParam("scenarioId") Long scenarioId,
+            @RequestParam("crewId")    String crewId
+    ) {
+        FlightResponse response = flightService.uploadFlight(userId, scenarioId, crewId, file);
+        return ResponseEntity.accepted().body(response);
+    }
+
+    /** GET /api/flights?userId={id} — kullanıcının uçuş geçmişi (analiz özeti ile birlikte) */
+    @GetMapping
+    public ResponseEntity<List<com.pilot.sim.dto.response.FlightListItemResponse>> listFlights(
+            @RequestParam Long userId) {
+        return ResponseEntity.ok(flightService.getFlightsByUser(userId));
+    }
+
+    /** GET /api/flights/{id} — uçuş temel bilgileri (scenarioId, status …) */
+    @GetMapping("/{id}")
+    public ResponseEntity<FlightResponse> getFlight(@PathVariable Long id) {
+        return ResponseEntity.ok(flightService.getFlightById(id));
+    }
+
+    /** GET /api/flights/{id}/status */
+    @GetMapping("/{id}/status")
+    public ResponseEntity<Map<String, String>> getStatus(@PathVariable Long id) {
+        return ResponseEntity.ok(Map.of("status", flightService.getFlightStatus(id)));
+    }
+
+    /** GET /api/flights/{id}/analysis */
+    @GetMapping("/{id}/analysis")
+    public ResponseEntity<FlightAnalysisResponse> getAnalysis(@PathVariable Long id) {
+        return ResponseEntity.ok(flightService.getAnalysis(id));
+    }
+
+    /** GET /api/flights/{id}/epochs */
+    @GetMapping("/{id}/epochs")
+    public ResponseEntity<List<FlightEpochResponse>> getEpochs(@PathVariable Long id) {
+        return ResponseEntity.ok(flightService.getEpochs(id));
+    }
+
+    /**
+     * On-demand SHAP explanation for a single epoch.
+     * Proxies directly to FastAPI /cognitive/predict.
+     *
+     * GET /api/flights/cognitive/explain?crewId=c1&epochIdx=42&topN=3
+     */
+    @GetMapping("/cognitive/explain")
+    public ResponseEntity<CognitivePredictResponse> explainEpoch(
+            @RequestParam String crewId,
+            @RequestParam int    epochIdx,
+            @RequestParam(defaultValue = "3") int topN
+    ) {
+        return ResponseEntity.ok(fastApiClient.getCognitivePrediction(crewId, epochIdx, topN));
+    }
+
+    /** GET /api/flights/ml/health — check FastAPI is up */
+    @GetMapping("/ml/health")
+    public ResponseEntity<Map<String, Boolean>> mlHealth() {
+        return ResponseEntity.ok(Map.of("fastapi_healthy", fastApiClient.isHealthy()));
+    }
+}
