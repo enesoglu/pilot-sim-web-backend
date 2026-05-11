@@ -9,6 +9,7 @@ import java.util.Optional;
 
 @Repository
 public interface FlightRepository extends JpaRepository<Flight, Long> {
+    List<Flight> findByUserIdOrderByCreatedAtDesc(Long userId);
     List<Flight> findByUserId(Long userId);
     List<Flight> findByScenarioId(Long scenarioId);
     Optional<Flight> findByUserIdAndScenarioId(Long userId, Long scenarioId);
