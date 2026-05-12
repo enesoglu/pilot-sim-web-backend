@@ -8,7 +8,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -26,7 +25,6 @@ public class FlightAnalysisService {
     private final FastApiClient                 fastApiClient;
 
     @Async
-    @Transactional
     public void analyzeAsync(Long flightId, byte[] fileBytes, String filename, String crewId, Long jobId) {
         FlightProcessingJob job = processingJobRepository.findById(jobId).orElseThrow();
         job.setStatus("RUNNING");
@@ -41,35 +39,8 @@ public class FlightAnalysisService {
             // FastAPI'ye gönder
             ProcessFlightResponse result = fastApiClient.processFlightFile(fileBytes, filename, crewId, flightId);
 
-            // FlightAnalysis kaydet
-            var summary = result.getSummary();
-            FlightAnalysis analysis = FlightAnalysis.builder()
-                    .flight(flight)
-                    .processedAt(LocalDateTime.now())
-                    .modelVersion("loco-v5-stress-v1")
-                    .avgCognitiveLoadPct(summary.getAvgCognitiveLoadPct())
-                    .peakStressPct(summary.getPeakStressPct())
-                    .highStressDurationPct(summary.getHighStressDurationPct())
-                    .totalEpochs(summary.getTotalEpochs())
-                    .stressModelOk(summary.getStressModelOk() != null ? summary.getStressModelOk() : true)
-                    .loadModelOk(summary.getLoadModelOk()   != null ? summary.getLoadModelOk()   : true)
-                    .build();
-            flightAnalysisRepository.save(analysis);
-
-            // Per-epoch kaydet
-            List<FlightEpoch> epochs = result.getEpochs().stream()
-                    .map(e -> buildEpochEntity(e, flight))
-                    .toList();
-            flightEpochRepository.saveAll(epochs);
-
-            flight.setStatus("COMPLETED");
-            flightRepository.save(flight);
-
-            job.setStatus("COMPLETED");
-            job.setCompletedAt(LocalDateTime.now());
-            processingJobRepository.save(job);
-
-            log.info("Flight {} analysis COMPLETED. {} epochs saved.", flightId, epochs.size());
+            // Save results transactionally
+            saveAnalysisResults(flight, job, result);
 
         } catch (Exception ex) {
             log.error("Flight {} analysis FAILED: {}", flightId, ex.getMessage(), ex);
@@ -86,6 +57,41 @@ public class FlightAnalysisService {
                 flightRepository.save(f);
             });
         }
+    }
+
+    protected void saveAnalysisResults(Flight flight, FlightProcessingJob job, ProcessFlightResponse result) {
+        // FlightAnalysis kaydet
+        var summary = result.getSummary();
+        FlightAnalysis analysis = FlightAnalysis.builder()
+                .flight(flight)
+                .processedAt(LocalDateTime.now())
+                .modelVersion("loco-v5-stress-v1")
+                .avgCognitiveLoadPct(summary.getAvgCognitiveLoadPct())
+                .peakStressPct(summary.getPeakStressPct())
+                .highStressDurationPct(summary.getHighStressDurationPct())
+                .highLoadDurationPct(summary.getHighLoadDurationPct())
+                .stressThreshold(summary.getStressThreshold())
+                .loadThreshold(summary.getLoadThreshold())
+                .totalEpochs(summary.getTotalEpochs())
+                .stressModelOk(summary.getStressModelOk() != null ? summary.getStressModelOk() : true)
+                .loadModelOk(summary.getLoadModelOk()   != null ? summary.getLoadModelOk()   : true)
+                .build();
+        flightAnalysisRepository.save(analysis);
+
+        // Per-epoch kaydet
+        List<FlightEpoch> epochs = result.getEpochs().stream()
+                .map(e -> buildEpochEntity(e, flight))
+                .toList();
+        flightEpochRepository.saveAll(epochs);
+
+        flight.setStatus("COMPLETED");
+        flightRepository.save(flight);
+
+        job.setStatus("COMPLETED");
+        job.setCompletedAt(LocalDateTime.now());
+        processingJobRepository.save(job);
+
+        log.info("Flight {} analysis COMPLETED. {} epochs saved.", flight.getId(), epochs.size());
     }
 
     private FlightEpoch buildEpochEntity(EpochResult e, Flight flight) {
