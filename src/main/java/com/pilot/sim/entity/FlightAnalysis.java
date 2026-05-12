@@ -74,6 +74,15 @@ public class FlightAnalysis {
     @Column(name = "av_res_score")
     private Float avResScore;
 
+    @Column(name = "high_load_duration_pct")
+    private Float highLoadDurationPct;
+
+    @Column(name = "stress_threshold")
+    private Float stressThreshold;
+
+    @Column(name = "load_threshold")
+    private Float loadThreshold;
+
     @Column(name = "stress_model_ok")
     private Boolean stressModelOk;
 
