@@ -61,7 +61,11 @@ public class FastApiClient {
                 ProcessFlightResponse.class
         );
 
-        return response.getBody();
+        ProcessFlightResponse body = response.getBody();
+        if (body == null) {
+            throw new RuntimeException("Empty response from FastAPI /process endpoint");
+        }
+        return body;
     }
 
     /**
