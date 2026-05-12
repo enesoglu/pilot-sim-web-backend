@@ -4,11 +4,14 @@ import com.pilot.sim.dto.fastapi.CognitivePredictResponse;
 import com.pilot.sim.dto.response.FlightAnalysisResponse;
 import com.pilot.sim.dto.response.FlightEpochResponse;
 import com.pilot.sim.dto.response.FlightResponse;
+import com.pilot.sim.security.CustomUserDetails;
 import com.pilot.sim.service.FastApiClient;
 import com.pilot.sim.service.FlightService;
+import io.swagger.v3.oas.annotations.Parameter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -25,7 +28,6 @@ public class FlightController {
 
     /**
      * Upload a flight CSV for analysis.
-     *
      * POST /api/flights/upload
      * Content-Type: multipart/form-data
      * Fields: file, userId, scenarioId, crewId
@@ -35,9 +37,10 @@ public class FlightController {
             @RequestPart("file")       MultipartFile file,
             @RequestParam("userId")    Long userId,
             @RequestParam("scenarioId") Long scenarioId,
-            @RequestParam("crewId")    String crewId
+            @RequestParam("crewId")    String crewId,
+            @Parameter(hidden = true) @AuthenticationPrincipal CustomUserDetails currentUser
     ) {
-        FlightResponse response = flightService.uploadFlight(userId, scenarioId, crewId, file);
+        FlightResponse response = flightService.uploadFlight(userId, scenarioId, crewId, file, currentUser);
         return ResponseEntity.accepted().body(response);
     }
 

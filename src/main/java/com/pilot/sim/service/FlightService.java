@@ -8,6 +8,7 @@ import com.pilot.sim.mapper.FlightAnalysisMapper;
 import com.pilot.sim.mapper.FlightEpochMapper;
 import com.pilot.sim.mapper.FlightMapper;
 import com.pilot.sim.repository.*;
+import com.pilot.sim.security.CustomUserDetails;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -45,11 +46,21 @@ public class FlightService {
     /**
      * Upload a flight CSV, create DB records, then kick off async analysis.
      */
-    public FlightResponse uploadFlight(Long userId, Long scenarioId, String crewId, MultipartFile file) {
+    public FlightResponse uploadFlight(Long userId, Long scenarioId, String crewId, MultipartFile file, CustomUserDetails currentUserDetails) {
         User     user     = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("User not found: " + userId));
         Scenario scenario = scenarioRepository.findById(scenarioId)
                 .orElseThrow(() -> new IllegalArgumentException("Scenario not found: " + scenarioId));
+
+        User currentUser = currentUserDetails.user();
+
+        // Role.INSTRUCTOR can upload flights for anyone,
+        // Role.PILOT can only create flights for themselves (should return True -> "currentUser.getId() = flight.userId()").
+        if(currentUser.getRole() != Role.INSTRUCTOR){
+            if (currentUser.getRole() == Role.PILOT && !currentUser.getId().equals(user.getId())) {
+                throw new org.springframework.security.access.AccessDeniedException("Pilots can only create flights for themselves.");
+            }
+        }
 
         // Save Flight record
         Flight flight = Flight.builder()
