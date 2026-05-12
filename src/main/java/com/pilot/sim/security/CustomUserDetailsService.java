@@ -19,7 +19,11 @@ public class CustomUserDetailsService implements UserDetailsService {
     public UserDetails loadUserByUsername(@NonNull String email) throws UsernameNotFoundException {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found with email: " + email));
-        
+
+        if (Boolean.FALSE.equals(user.getIsActive())) {
+            throw new UsernameNotFoundException("Account is deactivated: " + email);
+        }
+
         return new CustomUserDetails(user);
     }
 }
