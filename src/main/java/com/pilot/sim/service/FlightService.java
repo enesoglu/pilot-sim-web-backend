@@ -19,6 +19,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.MediaTypeFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -35,6 +36,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Slf4j
 @Service
@@ -56,6 +58,11 @@ public class FlightService {
 
     @Value("${video.max-size-bytes:4294967296}")
     private long videoMaxSizeBytes;
+
+    // Cache: flightId → absolute videoPath (empty string = confirmed no video).
+    // Eliminates one DB query per range request — critical when rapid seeking fires
+    // 30+ concurrent requests and exhausts the Hikari pool.
+    private final ConcurrentHashMap<Long, String> videoPathCache = new ConcurrentHashMap<>();
 
     private static final Set<String> ALLOWED_VIDEO_TYPES = Set.of(
             "video/mp4", "video/webm", "video/quicktime", "video/x-matroska"
@@ -226,6 +233,7 @@ public class FlightService {
 
             flight.setVideoPath(target.toString());
             flightRepository.save(flight);
+            videoPathCache.put(flightId, target.toString()); // keep cache warm
         } catch (IOException e) {
             throw new RuntimeException("Video storage failed", e);
         }
@@ -233,17 +241,22 @@ public class FlightService {
 
     // ── Video streaming (range-request support) ───────────────────────────────
     // Uses StreamingResponseBody — no special message converter needed.
+    // NOT_SUPPORTED: no transaction opened here. The cache avoids any DB call on
+    // repeat range requests; only a cache-miss (first request per flight) hits the DB
+    // via the repository's own micro-transaction.
 
-    @Transactional(readOnly = true)
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public ResponseEntity<StreamingResponseBody> streamVideo(Long flightId, HttpHeaders headers) {
-        Flight flight = flightRepository.findById(flightId)
-                .orElseThrow(() -> new IllegalArgumentException("Flight not found: " + flightId));
+        String cachedPath = videoPathCache.computeIfAbsent(flightId, id ->
+                flightRepository.findById(id)
+                        .map(f -> f.getVideoPath() != null ? f.getVideoPath() : "")
+                        .orElse(""));
 
-        if (flight.getVideoPath() == null) {
+        if (cachedPath.isEmpty()) {
             return ResponseEntity.notFound().build();
         }
 
-        Path videoPath = Paths.get(flight.getVideoPath());
+        Path videoPath = Paths.get(cachedPath);
         if (!Files.exists(videoPath)) {
             return ResponseEntity.notFound().build();
         }
@@ -257,16 +270,30 @@ public class FlightService {
             List<HttpRange> ranges = headers.getRange();
 
             if (ranges.isEmpty()) {
+                // No Range header — serve the first 512 KB so the browser gets the
+                // metadata it needs, then switches to proper range requests for playback.
+                // Streaming the whole file here would hold an async thread for minutes.
+                long initialEnd    = Math.min(512 * 1024L - 1, contentLength - 1);
+                long initialLength = initialEnd + 1;
                 StreamingResponseBody body = out -> {
-                    try (var in = Files.newInputStream(videoPath)) { in.transferTo(out); }
-                    catch (IOException e) {
-                        log.debug("Video stream interrupted (no-range, flight {}): {}", flightId, e.getMessage());
+                    try (var in = Files.newInputStream(videoPath)) {
+                        byte[] buf = new byte[65_536];
+                        long remaining = initialLength;
+                        int read;
+                        while (remaining > 0 &&
+                               (read = in.read(buf, 0, (int) Math.min(buf.length, remaining))) != -1) {
+                            out.write(buf, 0, read);
+                            remaining -= read;
+                        }
+                    } catch (IOException e) {
+                        log.debug("Video stream interrupted (initial segment, flight {}): {}", flightId, e.getMessage());
                     }
                 };
-                return ResponseEntity.ok()
+                return ResponseEntity.status(HttpStatus.PARTIAL_CONTENT)
                         .contentType(mediaType)
                         .header(HttpHeaders.ACCEPT_RANGES, "bytes")
-                        .contentLength(contentLength)
+                        .header(HttpHeaders.CONTENT_RANGE, "bytes 0-" + initialEnd + "/" + contentLength)
+                        .contentLength(initialLength)
                         .body(body);
             }
 
@@ -325,6 +352,7 @@ public class FlightService {
         }
 
         flightRepository.delete(flight);
+        videoPathCache.remove(flightId);
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
