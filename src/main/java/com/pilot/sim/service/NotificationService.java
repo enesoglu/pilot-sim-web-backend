@@ -1,7 +1,7 @@
 package com.pilot.sim.service;
 
-import com.pilot.sim.dto.NotificationDto;
-import com.pilot.sim.dto.NotificationUpdateDto;
+import com.pilot.sim.dto.response.NotificationDto;
+import com.pilot.sim.dto.request.NotificationUpdateDto;
 import com.pilot.sim.entity.Notification;
 import com.pilot.sim.entity.User;
 import com.pilot.sim.mapper.NotificationMapper;

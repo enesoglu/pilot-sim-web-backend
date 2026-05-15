@@ -1,7 +1,7 @@
 package com.pilot.sim.controller;
 
-import com.pilot.sim.dto.NotificationDto;
-import com.pilot.sim.dto.NotificationUpdateDto;
+import com.pilot.sim.dto.response.NotificationDto;
+import com.pilot.sim.dto.request.NotificationUpdateDto;
 import com.pilot.sim.security.CustomUserDetails;
 import com.pilot.sim.service.NotificationService;
 import lombok.RequiredArgsConstructor;

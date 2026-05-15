@@ -1,6 +1,6 @@
 package com.pilot.sim.controller;
 
-import com.pilot.sim.dto.TrainingSessionDto;
+import com.pilot.sim.dto.response.TrainingSessionDto;
 import com.pilot.sim.service.TrainingSessionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;

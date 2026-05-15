@@ -1,7 +1,7 @@
 package com.pilot.sim.controller;
 
-import com.pilot.sim.dto.InstructorNoteCreateDto;
-import com.pilot.sim.dto.InstructorNoteDto;
+import com.pilot.sim.dto.request.InstructorNoteCreateDto;
+import com.pilot.sim.dto.response.InstructorNoteDto;
 import com.pilot.sim.security.CustomUserDetails;
 import com.pilot.sim.service.InstructorNoteService;
 import lombok.RequiredArgsConstructor;

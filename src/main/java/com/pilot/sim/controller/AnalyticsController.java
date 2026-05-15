@@ -1,6 +1,6 @@
 package com.pilot.sim.controller;
 
-import com.pilot.sim.dto.CohortSummaryDto;
+import com.pilot.sim.dto.response.CohortSummaryDto;
 import com.pilot.sim.service.AnalyticsService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;

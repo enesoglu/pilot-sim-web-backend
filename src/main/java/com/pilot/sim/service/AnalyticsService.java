@@ -1,7 +1,7 @@
 package com.pilot.sim.service;
 
-import com.pilot.sim.dto.CohortSummaryDto;
-import com.pilot.sim.dto.TrendDto;
+import com.pilot.sim.dto.response.CohortSummaryDto;
+import com.pilot.sim.dto.response.TrendDto;
 import com.pilot.sim.repository.FlightAnalysisRepository;
 import com.pilot.sim.repository.FlightRepository;
 import lombok.RequiredArgsConstructor;
