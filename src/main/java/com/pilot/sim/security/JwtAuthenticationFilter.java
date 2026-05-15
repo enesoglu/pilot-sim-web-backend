@@ -15,6 +15,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Component
 @RequiredArgsConstructor
@@ -22,6 +23,25 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
     private final UserDetailsService userDetailsService;
+
+    // Short-lived cache to avoid a DB round-trip on every video range request.
+    // Video streaming fires dozens of concurrent requests per seek; without this
+    // the connection pool exhausts within seconds.
+    private static final long CACHE_TTL_MS = 5 * 60 * 1_000L; // 5 minutes
+    private final ConcurrentHashMap<String, UserDetails> userCache     = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Long>        userCacheTime = new ConcurrentHashMap<>();
+
+    private UserDetails loadCached(String email) {
+        long now = System.currentTimeMillis();
+        Long ts = userCacheTime.get(email);
+        if (ts != null && (now - ts) < CACHE_TTL_MS) {
+            return userCache.get(email);
+        }
+        UserDetails fresh = userDetailsService.loadUserByUsername(email);
+        userCache.put(email, fresh);
+        userCacheTime.put(email, now);
+        return fresh;
+    }
 
     @Override
     protected void doFilterInternal(
@@ -57,7 +77,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         if (userEmail != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-            UserDetails userDetails = this.userDetailsService.loadUserByUsername(userEmail);
+            UserDetails userDetails = loadCached(userEmail);
 
             if (jwtService.isTokenValid(jwt, userDetails)) {
                 UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
