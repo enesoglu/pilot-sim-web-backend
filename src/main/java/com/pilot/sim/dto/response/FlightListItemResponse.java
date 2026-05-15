@@ -10,11 +10,16 @@ import java.time.LocalDateTime;
 @Builder
 public class FlightListItemResponse {
     private Long          id;
+    private Long          userId;
+    private String        pilotName;
     private Long          scenarioId;
     private String        status;
     private LocalDateTime createdAt;
+    private Integer       durationSeconds;
 
     // Analiz özeti (COMPLETED ise dolu, değilse null)
+    private Float   cpi;
+    private String  cpiClass;
     private Float   peakStressPct;
     private Float   highStressDurationPct;
     private Float   avgCognitiveLoadPct;

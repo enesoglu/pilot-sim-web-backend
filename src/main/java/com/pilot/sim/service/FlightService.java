@@ -139,22 +139,34 @@ public class FlightService {
     @Transactional(readOnly = true)
     public List<com.pilot.sim.dto.response.FlightListItemResponse> getFlightsByUser(Long userId) {
         return flightRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
-                .map(f -> {
-                    var analysis = f.getAnalysis();
-                    return com.pilot.sim.dto.response.FlightListItemResponse.builder()
-                            .id(f.getId())
-                            .scenarioId(f.getScenario().getId())
-                            .status(f.getStatus())
-                            .createdAt(f.getCreatedAt())
-                            .peakStressPct(analysis != null ? analysis.getPeakStressPct() : null)
-                            .highStressDurationPct(analysis != null ? analysis.getHighStressDurationPct() : null)
-                            .avgCognitiveLoadPct(analysis != null ? analysis.getAvgCognitiveLoadPct() : null)
-                            .totalEpochs(analysis != null ? analysis.getTotalEpochs() : null)
-                            .stressModelOk(analysis != null ? analysis.getStressModelOk() : null)
-                            .loadModelOk(analysis != null ? analysis.getLoadModelOk() : null)
-                            .build();
-                })
-                .toList();
+                .map(this::toListItem).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<com.pilot.sim.dto.response.FlightListItemResponse> getAllFlights() {
+        return flightRepository.findAllByOrderByCreatedAtDesc().stream()
+                .map(this::toListItem).toList();
+    }
+
+    private com.pilot.sim.dto.response.FlightListItemResponse toListItem(Flight f) {
+        var a = f.getAnalysis();
+        return com.pilot.sim.dto.response.FlightListItemResponse.builder()
+                .id(f.getId())
+                .userId(f.getUser().getId())
+                .pilotName(f.getUser().getFullName())
+                .scenarioId(f.getScenario().getId())
+                .status(f.getStatus())
+                .createdAt(f.getCreatedAt())
+                .durationSeconds(f.getDurationSeconds())
+                .cpi(a != null ? a.getCpi() : null)
+                .cpiClass(a != null ? a.getCpiClass() : null)
+                .peakStressPct(a != null ? a.getPeakStressPct() : null)
+                .highStressDurationPct(a != null ? a.getHighStressDurationPct() : null)
+                .avgCognitiveLoadPct(a != null ? a.getAvgCognitiveLoadPct() : null)
+                .totalEpochs(a != null ? a.getTotalEpochs() : null)
+                .stressModelOk(a != null ? a.getStressModelOk() : null)
+                .loadModelOk(a != null ? a.getLoadModelOk() : null)
+                .build();
     }
 
     @Transactional(readOnly = true)

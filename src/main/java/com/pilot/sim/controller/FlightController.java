@@ -4,6 +4,7 @@ import com.pilot.sim.dto.fastapi.CognitivePredictResponse;
 import com.pilot.sim.dto.response.FlightAnalysisResponse;
 import com.pilot.sim.dto.response.FlightEpochResponse;
 import com.pilot.sim.dto.response.FlightResponse;
+import com.pilot.sim.entity.Role;
 import com.pilot.sim.security.CustomUserDetails;
 import com.pilot.sim.service.FastApiClient;
 import com.pilot.sim.service.FlightService;
@@ -46,11 +47,28 @@ public class FlightController {
         return ResponseEntity.accepted().body(response);
     }
 
-    /** GET /api/flights?userId={id} — kullanıcının uçuş geçmişi (analiz özeti ile birlikte) */
+    /**
+     * GET /api/flights — uçuş listesi.
+     * INSTRUCTOR + userId yok → tüm uçuşlar.
+     * INSTRUCTOR + userId var → o kullanıcının uçuşları.
+     * PILOT → her zaman kendi uçuşları (userId parametresi yok sayılır).
+     */
     @GetMapping
     public ResponseEntity<List<com.pilot.sim.dto.response.FlightListItemResponse>> listFlights(
-            @RequestParam Long userId) {
-        return ResponseEntity.ok(flightService.getFlightsByUser(userId));
+            @RequestParam(required = false) Long userId,
+            @Parameter(hidden = true) @AuthenticationPrincipal CustomUserDetails currentUser) {
+
+        var role = currentUser.user().getRole();
+
+        if (role == Role.INSTRUCTOR) {
+            if (userId == null) {
+                return ResponseEntity.ok(flightService.getAllFlights());
+            }
+            return ResponseEntity.ok(flightService.getFlightsByUser(userId));
+        }
+
+        // PILOT — always own flights
+        return ResponseEntity.ok(flightService.getFlightsByUser(currentUser.user().getId()));
     }
 
     /** GET /api/flights/{id} — uçuş temel bilgileri (scenarioId, status …) */
