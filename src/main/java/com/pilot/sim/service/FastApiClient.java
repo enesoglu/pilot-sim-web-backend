@@ -69,14 +69,21 @@ public class FastApiClient {
     }
 
     /**
-     * Prepares a multipart call to POST /v2/process with progress-callback fields.
-     * Session 3 will wire this into FlightAnalysisService once the v2 orchestrator
-     * is implemented in FastAPI. Kept here so the method signature and form fields
-     * are established before the orchestrator lands.
+     * Calls POST /v2/process (FastAPI orchestrator).
      *
-     * @param callbackUrl   Spring endpoint FastAPI will PATCH after each stage.
-     *                      Null means no callbacks (backward-compatible).
-     * @param callbackToken Shared token for X-Internal-Token header.
+     * NOTE — response-shape mismatch: /v2/process returns V2ProcessResponse which
+     * has a different JSON structure from ProcessFlightResponse (v1). Deserialising
+     * into ProcessFlightResponse here will silently produce a partially-populated
+     * object (e.g. no summary.data_quality, no performance, no processing_warnings).
+     *
+     * Before wiring this method into FlightAnalysisService, add a V2ProcessFlightResponse
+     * DTO (or a dedicated mapper) that handles the v2 shape and update
+     * saveAnalysisResults() accordingly. Until then, FlightAnalysisService continues
+     * to call processFlightFile() (v1 endpoint). See session 3 build-log for details.
+     *
+     * @param callbackUrl   Full Spring URL FastAPI will PATCH after each stage,
+     *                      e.g. http://localhost:8080/api/internal/processing-jobs/{jobId}/progress
+     * @param callbackToken Shared secret for X-Internal-Token header.
      */
     public ProcessFlightResponse processFlightFileV2(
             byte[] fileBytes,
@@ -107,8 +114,7 @@ public class FastApiClient {
 
         HttpEntity<MultiValueMap<String, Object>> request = new HttpEntity<>(body, headers);
 
-        // NOTE: /v2/process returns 501 until Session 3 implements the orchestrator.
-        // FlightAnalysisService still calls processFlightFile() (v1) for now.
+        // NOTE: response DTO mismatch — see Javadoc above before calling this in production.
         ResponseEntity<ProcessFlightResponse> response = restTemplate.postForEntity(
                 baseUrl + "/v2/process",
                 request,
