@@ -1,6 +1,6 @@
 package com.pilot.sim.mapper;
 
-import com.pilot.sim.dto.NotificationDto;
+import com.pilot.sim.dto.response.NotificationDto;
 import com.pilot.sim.entity.Notification;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;

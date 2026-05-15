@@ -1,4 +1,4 @@
-package com.pilot.sim.dto;
+package com.pilot.sim.dto.response;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;

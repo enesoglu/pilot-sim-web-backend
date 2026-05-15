@@ -1,6 +1,6 @@
 package com.pilot.sim.mapper;
 
-import com.pilot.sim.dto.InstructorNoteDto;
+import com.pilot.sim.dto.response.InstructorNoteDto;
 import com.pilot.sim.entity.InstructorNote;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;

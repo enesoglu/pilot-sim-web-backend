@@ -37,12 +37,12 @@ public class ScenarioController {
     }
 
     @GetMapping("/{id}/stats")
-    public ResponseEntity<com.pilot.sim.dto.ScenarioStatsDto> getScenarioStats(@PathVariable Long id) {
+    public ResponseEntity<com.pilot.sim.dto.response.ScenarioStatsDto> getScenarioStats(@PathVariable Long id) {
         return ResponseEntity.ok(scenarioService.getScenarioStats(id));
     }
 
     @GetMapping("/{id}/leaderboard")
-    public ResponseEntity<List<com.pilot.sim.dto.LeaderboardEntryDto>> getScenarioLeaderboard(@PathVariable Long id) {
+    public ResponseEntity<List<com.pilot.sim.dto.response.LeaderboardEntryDto>> getScenarioLeaderboard(@PathVariable Long id) {
         return ResponseEntity.ok(scenarioService.getScenarioLeaderboard(id));
     }
 }

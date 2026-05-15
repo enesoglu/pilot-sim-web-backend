@@ -1,7 +1,7 @@
 package com.pilot.sim.service;
 
-import com.pilot.sim.dto.InstructorNoteCreateDto;
-import com.pilot.sim.dto.InstructorNoteDto;
+import com.pilot.sim.dto.request.InstructorNoteCreateDto;
+import com.pilot.sim.dto.response.InstructorNoteDto;
 import com.pilot.sim.entity.InstructorNote;
 import com.pilot.sim.entity.Role;
 import com.pilot.sim.entity.User;

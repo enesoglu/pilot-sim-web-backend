@@ -1,6 +1,6 @@
 package com.pilot.sim.service;
 
-import com.pilot.sim.dto.TrainingSessionDto;
+import com.pilot.sim.dto.response.TrainingSessionDto;
 import com.pilot.sim.entity.Flight;
 import com.pilot.sim.repository.FlightRepository;
 import lombok.RequiredArgsConstructor;
