@@ -1,5 +1,6 @@
 package com.pilot.sim.security;
 
+import jakarta.servlet.DispatcherType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -38,6 +39,9 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .authorizeHttpRequests(auth -> auth
+                        // StreamingResponseBody writes on a Tomcat async thread — that dispatch
+                        // has no security context, so it must be permitted unconditionally.
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         // Permit authentication endpoints
                         .requestMatchers("/api/auth/**").permitAll()
                         // Permit Swagger endpoints
