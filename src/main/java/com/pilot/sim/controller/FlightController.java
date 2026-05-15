@@ -111,6 +111,13 @@ public class FlightController {
         return flightService.streamVideo(id, headers);
     }
 
+    /** DELETE /api/flights/{id} — remove flight and all associated files */
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteFlight(@PathVariable Long id) {
+        flightService.deleteFlight(id);
+        return ResponseEntity.noContent().build();
+    }
+
     /** GET /api/flights/ml/health — check FastAPI is up */
     @GetMapping("/ml/health")
     public ResponseEntity<Map<String, Boolean>> mlHealth() {

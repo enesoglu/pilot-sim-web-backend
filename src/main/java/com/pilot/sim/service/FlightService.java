@@ -286,6 +286,28 @@ public class FlightService {
         }
     }
 
+    // ── Flight deletion (cleans up all files on disk) ─────────────────────────
+
+    public void deleteFlight(Long flightId) {
+        Flight flight = flightRepository.findById(flightId)
+                .orElseThrow(() -> new IllegalArgumentException("Flight not found: " + flightId));
+
+        // Delete the entire flight directory (CSV files + video) before removing DB rows
+        Path dir = flightDir(flightId);
+        if (Files.exists(dir)) {
+            try (var walk = Files.walk(dir)) {
+                walk.sorted(Comparator.reverseOrder()).forEach(p -> {
+                    try { Files.deleteIfExists(p); }
+                    catch (IOException ex) { log.warn("Could not delete {}", p, ex); }
+                });
+            } catch (IOException e) {
+                log.warn("Could not clean up directory for flight {}", flightId, e);
+            }
+        }
+
+        flightRepository.delete(flight);
+    }
+
     // ── Helpers ───────────────────────────────────────────────────────────────
 
     /** Returns the absolute path to the per-flight upload directory. */
