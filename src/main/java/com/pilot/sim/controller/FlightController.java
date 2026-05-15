@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -103,7 +104,7 @@ public class FlightController {
 
     /** GET /api/flights/{id}/video — stream the cockpit video (supports Range requests) */
     @GetMapping("/{id}/video")
-    public ResponseEntity<?> streamVideo(
+    public ResponseEntity<StreamingResponseBody> streamVideo(
             @PathVariable Long id,
             @RequestHeader HttpHeaders headers
     ) {

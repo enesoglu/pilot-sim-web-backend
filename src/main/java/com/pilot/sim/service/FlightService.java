@@ -12,9 +12,6 @@ import com.pilot.sim.security.CustomUserDetails;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.io.FileSystemResource;
-import org.springframework.core.io.Resource;
-import org.springframework.core.io.support.ResourceRegion;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpRange;
 import org.springframework.http.HttpStatus;
@@ -26,12 +23,15 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -53,9 +53,6 @@ public class FlightService {
     private final FlightMapper                  flightMapper;
     private final FlightAnalysisMapper          analysisMapper;
     private final FlightEpochMapper             epochMapper;
-
-    @Value("${video.storage.path:uploads/videos}")
-    private String videoStoragePath;
 
     @Value("${video.max-size-bytes:4294967296}")
     private long videoMaxSizeBytes;
@@ -198,19 +195,24 @@ public class FlightService {
                 .orElseThrow(() -> new IllegalArgumentException("Flight not found: " + flightId));
 
         try {
-            Path videoDir = Paths.get(videoStoragePath, flightId.toString());
-            Files.createDirectories(videoDir);
+            // Co-locate with the flight's CSV files — absolute path avoids Part.write() quirks
+            Path flightDir = flightDir(flightId);
+            Files.createDirectories(flightDir);
 
-            // Remove old video file if one already exists
+            // Remove previous video if one exists
             if (flight.getVideoPath() != null) {
                 Files.deleteIfExists(Paths.get(flight.getVideoPath()));
             }
 
             String ext = resolveExtension(video.getOriginalFilename(), video.getContentType());
-            Path target = videoDir.resolve("flight_video" + ext);
-            video.transferTo(target);
+            Path target = flightDir.resolve("flight_video" + ext);
 
-            flight.setVideoPath(target.toAbsolutePath().toString());
+            // Copy via InputStream — bypasses Part.write() temp-dir resolution
+            try (var in = video.getInputStream()) {
+                Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+
+            flight.setVideoPath(target.toString());
             flightRepository.save(flight);
         } catch (IOException e) {
             throw new RuntimeException("Video storage failed", e);
@@ -218,9 +220,10 @@ public class FlightService {
     }
 
     // ── Video streaming (range-request support) ───────────────────────────────
+    // Uses StreamingResponseBody — no special message converter needed.
 
     @Transactional(readOnly = true)
-    public ResponseEntity<?> streamVideo(Long flightId, HttpHeaders headers) {
+    public ResponseEntity<StreamingResponseBody> streamVideo(Long flightId, HttpHeaders headers) {
         Flight flight = flightRepository.findById(flightId)
                 .orElseThrow(() -> new IllegalArgumentException("Flight not found: " + flightId));
 
@@ -233,33 +236,50 @@ public class FlightService {
             return ResponseEntity.notFound().build();
         }
 
-        Resource resource = new FileSystemResource(videoPath);
-        MediaType mediaType = MediaTypeFactory.getMediaType(resource)
+        MediaType mediaType = MediaTypeFactory
+                .getMediaType(videoPath.getFileName().toString())
                 .orElse(MediaType.parseMediaType("video/mp4"));
 
         try {
-            long contentLength = resource.contentLength();
+            long contentLength = Files.size(videoPath);
             List<HttpRange> ranges = headers.getRange();
 
             if (ranges.isEmpty()) {
-                // Full content — browser probing metadata
+                StreamingResponseBody body = out -> {
+                    try (var in = Files.newInputStream(videoPath)) { in.transferTo(out); }
+                };
                 return ResponseEntity.ok()
                         .contentType(mediaType)
                         .header(HttpHeaders.ACCEPT_RANGES, "bytes")
                         .contentLength(contentLength)
-                        .body(resource);
+                        .body(body);
             }
 
-            // Partial content — browser is buffering/seeking
-            HttpRange range = ranges.get(0);
-            long start  = range.getRangeStart(contentLength);
-            long end    = range.getRangeEnd(contentLength);
-            ResourceRegion region = new ResourceRegion(resource, start, end - start + 1);
+            HttpRange range    = ranges.get(0);
+            long start         = range.getRangeStart(contentLength);
+            long end           = range.getRangeEnd(contentLength);
+            long length        = end - start + 1;
+
+            StreamingResponseBody body = out -> {
+                try (var in = Files.newInputStream(videoPath)) {
+                    in.skipNBytes(start);
+                    byte[] buf = new byte[65_536];
+                    long remaining = length;
+                    int read;
+                    while (remaining > 0 &&
+                           (read = in.read(buf, 0, (int) Math.min(buf.length, remaining))) != -1) {
+                        out.write(buf, 0, read);
+                        remaining -= read;
+                    }
+                }
+            };
 
             return ResponseEntity.status(HttpStatus.PARTIAL_CONTENT)
-                    .header(HttpHeaders.ACCEPT_RANGES, "bytes")
                     .contentType(mediaType)
-                    .body(region);
+                    .header(HttpHeaders.ACCEPT_RANGES, "bytes")
+                    .header(HttpHeaders.CONTENT_RANGE, "bytes " + start + "-" + end + "/" + contentLength)
+                    .contentLength(length)
+                    .body(body);
         } catch (IOException e) {
             log.error("Failed to stream video for flight {}", flightId, e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
@@ -267,6 +287,11 @@ public class FlightService {
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
+
+    /** Returns the absolute path to the per-flight upload directory. */
+    private Path flightDir(Long flightId) {
+        return Paths.get("uploads", "flights", flightId.toString()).toAbsolutePath();
+    }
 
     private void validateVideo(MultipartFile video) {
         if (video == null || video.isEmpty()) {
