@@ -9,6 +9,7 @@ import com.pilot.sim.service.FastApiClient;
 import com.pilot.sim.service.FlightService;
 import io.swagger.v3.oas.annotations.Parameter;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -88,6 +89,25 @@ public class FlightController {
             @RequestParam(defaultValue = "3") int topN
     ) {
         return ResponseEntity.ok(fastApiClient.getCognitivePrediction(crewId, epochIdx, topN));
+    }
+
+    /** POST /api/flights/{id}/video — attach a cockpit video recording to a flight */
+    @PostMapping(value = "/{id}/video", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<Void> uploadVideo(
+            @PathVariable Long id,
+            @RequestPart("video") MultipartFile video
+    ) {
+        flightService.uploadVideo(id, video);
+        return ResponseEntity.ok().build();
+    }
+
+    /** GET /api/flights/{id}/video — stream the cockpit video (supports Range requests) */
+    @GetMapping("/{id}/video")
+    public ResponseEntity<?> streamVideo(
+            @PathVariable Long id,
+            @RequestHeader HttpHeaders headers
+    ) {
+        return flightService.streamVideo(id, headers);
     }
 
     /** GET /api/flights/ml/health — check FastAPI is up */

@@ -32,6 +32,9 @@ public class Flight {
 
     private String status;
 
+    @Column(name = "video_path")
+    private String videoPath;
+
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 

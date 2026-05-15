@@ -14,5 +14,6 @@ public interface FlightAnalysisMapper {
     FlightAnalysis toEntity(FlightAnalysisCreateRequest request);
 
     @Mapping(target = "flightId", source = "flight.id")
+    @Mapping(target = "hasVideo", expression = "java(entity.getFlight().getVideoPath() != null)")
     FlightAnalysisResponse toResponse(FlightAnalysis entity);
 }

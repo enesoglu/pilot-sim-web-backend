@@ -11,6 +11,16 @@ import com.pilot.sim.repository.*;
 import com.pilot.sim.security.CustomUserDetails;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.support.ResourceRegion;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpRange;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.MediaTypeFactory;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -23,6 +33,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Slf4j
@@ -42,6 +53,19 @@ public class FlightService {
     private final FlightMapper                  flightMapper;
     private final FlightAnalysisMapper          analysisMapper;
     private final FlightEpochMapper             epochMapper;
+
+    @Value("${video.storage.path:uploads/videos}")
+    private String videoStoragePath;
+
+    @Value("${video.max-size-bytes:4294967296}")
+    private long videoMaxSizeBytes;
+
+    private static final Set<String> ALLOWED_VIDEO_TYPES = Set.of(
+            "video/mp4", "video/webm", "video/quicktime", "video/x-matroska"
+    );
+    private static final Set<String> ALLOWED_VIDEO_EXTENSIONS = Set.of(
+            ".mp4", ".webm", ".mov", ".mkv"
+    );
 
     /**
      * Upload a flight CSV, create DB records, then kick off async analysis.
@@ -165,7 +189,115 @@ public class FlightService {
                 .orElse("NOT_FOUND");
     }
 
+    // ── Video upload ─────────────────────────────────────────────────────────
+
+    public void uploadVideo(Long flightId, MultipartFile video) {
+        validateVideo(video);
+
+        Flight flight = flightRepository.findById(flightId)
+                .orElseThrow(() -> new IllegalArgumentException("Flight not found: " + flightId));
+
+        try {
+            Path videoDir = Paths.get(videoStoragePath, flightId.toString());
+            Files.createDirectories(videoDir);
+
+            // Remove old video file if one already exists
+            if (flight.getVideoPath() != null) {
+                Files.deleteIfExists(Paths.get(flight.getVideoPath()));
+            }
+
+            String ext = resolveExtension(video.getOriginalFilename(), video.getContentType());
+            Path target = videoDir.resolve("flight_video" + ext);
+            video.transferTo(target);
+
+            flight.setVideoPath(target.toAbsolutePath().toString());
+            flightRepository.save(flight);
+        } catch (IOException e) {
+            throw new RuntimeException("Video storage failed", e);
+        }
+    }
+
+    // ── Video streaming (range-request support) ───────────────────────────────
+
+    @Transactional(readOnly = true)
+    public ResponseEntity<?> streamVideo(Long flightId, HttpHeaders headers) {
+        Flight flight = flightRepository.findById(flightId)
+                .orElseThrow(() -> new IllegalArgumentException("Flight not found: " + flightId));
+
+        if (flight.getVideoPath() == null) {
+            return ResponseEntity.notFound().build();
+        }
+
+        Path videoPath = Paths.get(flight.getVideoPath());
+        if (!Files.exists(videoPath)) {
+            return ResponseEntity.notFound().build();
+        }
+
+        Resource resource = new FileSystemResource(videoPath);
+        MediaType mediaType = MediaTypeFactory.getMediaType(resource)
+                .orElse(MediaType.parseMediaType("video/mp4"));
+
+        try {
+            long contentLength = resource.contentLength();
+            List<HttpRange> ranges = headers.getRange();
+
+            if (ranges.isEmpty()) {
+                // Full content — browser probing metadata
+                return ResponseEntity.ok()
+                        .contentType(mediaType)
+                        .header(HttpHeaders.ACCEPT_RANGES, "bytes")
+                        .contentLength(contentLength)
+                        .body(resource);
+            }
+
+            // Partial content — browser is buffering/seeking
+            HttpRange range = ranges.get(0);
+            long start  = range.getRangeStart(contentLength);
+            long end    = range.getRangeEnd(contentLength);
+            ResourceRegion region = new ResourceRegion(resource, start, end - start + 1);
+
+            return ResponseEntity.status(HttpStatus.PARTIAL_CONTENT)
+                    .header(HttpHeaders.ACCEPT_RANGES, "bytes")
+                    .contentType(mediaType)
+                    .body(region);
+        } catch (IOException e) {
+            log.error("Failed to stream video for flight {}", flightId, e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+        }
+    }
+
     // ── Helpers ───────────────────────────────────────────────────────────────
+
+    private void validateVideo(MultipartFile video) {
+        if (video == null || video.isEmpty()) {
+            throw new IllegalArgumentException("Video file is empty");
+        }
+        String contentType = video.getContentType();
+        String filename    = video.getOriginalFilename() != null ? video.getOriginalFilename().toLowerCase() : "";
+        String ext         = filename.contains(".") ? filename.substring(filename.lastIndexOf('.')) : "";
+
+        boolean validType = contentType != null && ALLOWED_VIDEO_TYPES.contains(contentType);
+        boolean validExt  = ALLOWED_VIDEO_EXTENSIONS.contains(ext);
+        if (!validType && !validExt) {
+            throw new IllegalArgumentException("Unsupported video format. Allowed: mp4, webm, mov");
+        }
+        if (video.getSize() > videoMaxSizeBytes) {
+            throw new IllegalArgumentException(
+                    "Video exceeds maximum allowed size of " + (videoMaxSizeBytes / 1024 / 1024 / 1024) + " GB");
+        }
+    }
+
+    private String resolveExtension(String filename, String contentType) {
+        if (filename != null && filename.contains(".")) {
+            return filename.substring(filename.lastIndexOf('.')).toLowerCase();
+        }
+        if (contentType == null) return ".mp4";
+        return switch (contentType) {
+            case "video/webm"     -> ".webm";
+            case "video/quicktime"-> ".mov";
+            default               -> ".mp4";
+        };
+    }
 
     private String saveFileToDisk(MultipartFile file, Long flightId) {
         try {

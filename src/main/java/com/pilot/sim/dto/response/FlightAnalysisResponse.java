@@ -30,4 +30,5 @@ public class FlightAnalysisResponse {
     private Float loadThreshold;
     private Boolean stressModelOk;
     private Boolean loadModelOk;
+    private boolean hasVideo;
 }
