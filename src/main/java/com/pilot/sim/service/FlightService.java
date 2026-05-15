@@ -259,6 +259,9 @@ public class FlightService {
             if (ranges.isEmpty()) {
                 StreamingResponseBody body = out -> {
                     try (var in = Files.newInputStream(videoPath)) { in.transferTo(out); }
+                    catch (IOException e) {
+                        log.debug("Video stream interrupted (no-range, flight {}): {}", flightId, e.getMessage());
+                    }
                 };
                 return ResponseEntity.ok()
                         .contentType(mediaType)
@@ -283,6 +286,10 @@ public class FlightService {
                         out.write(buf, 0, read);
                         remaining -= read;
                     }
+                } catch (IOException e) {
+                    // Normal when the browser seeks: it aborts the current range request
+                    // and fires a new one. Log at DEBUG only — not an application error.
+                    log.debug("Video stream interrupted (range {}-{}, flight {}): {}", start, end, flightId, e.getMessage());
                 }
             };
 
