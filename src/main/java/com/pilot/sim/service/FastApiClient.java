@@ -36,7 +36,7 @@ public class FastApiClient {
     /**
      * CSV byte'larını FastAPI'ye multipart olarak gönder.
      * RestTemplate kullanılır — multipart/form-data için daha güvenilir.
-     * Corresponds to: POST /process
+     * Corresponds to: POST /process  (v1 legacy endpoint)
      */
     public ProcessFlightResponse processFlightFile(byte[] fileBytes, String filename, String crewId, Long flightId) {
         final String fname = (filename != null && !filename.isEmpty()) ? filename : "upload.csv";
@@ -64,6 +64,60 @@ public class FastApiClient {
         ProcessFlightResponse result = response.getBody();
         if (result == null) {
             throw new RuntimeException("Empty response from FastAPI /process endpoint");
+        }
+        return result;
+    }
+
+    /**
+     * Prepares a multipart call to POST /v2/process with progress-callback fields.
+     * Session 3 will wire this into FlightAnalysisService once the v2 orchestrator
+     * is implemented in FastAPI. Kept here so the method signature and form fields
+     * are established before the orchestrator lands.
+     *
+     * @param callbackUrl   Spring endpoint FastAPI will PATCH after each stage.
+     *                      Null means no callbacks (backward-compatible).
+     * @param callbackToken Shared token for X-Internal-Token header.
+     */
+    public ProcessFlightResponse processFlightFileV2(
+            byte[] fileBytes,
+            String filename,
+            String crewId,
+            Long flightId,
+            Long jobId,
+            String callbackUrl,
+            String callbackToken) {
+
+        final String fname = (filename != null && !filename.isEmpty()) ? filename : "upload.csv";
+
+        ByteArrayResource fileResource = new ByteArrayResource(fileBytes) {
+            @Override public String getFilename() { return fname; }
+        };
+
+        MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
+        body.add("file",         fileResource);
+        body.add("crew_id",      crewId);
+        body.add("flight_id",    String.valueOf(flightId));
+        body.add("job_id",       String.valueOf(jobId));
+        body.add("input_mode",   "auto");
+        if (callbackUrl   != null) body.add("callback_url",   callbackUrl);
+        if (callbackToken != null) body.add("callback_token", callbackToken);
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+
+        HttpEntity<MultiValueMap<String, Object>> request = new HttpEntity<>(body, headers);
+
+        // NOTE: /v2/process returns 501 until Session 3 implements the orchestrator.
+        // FlightAnalysisService still calls processFlightFile() (v1) for now.
+        ResponseEntity<ProcessFlightResponse> response = restTemplate.postForEntity(
+                baseUrl + "/v2/process",
+                request,
+                ProcessFlightResponse.class
+        );
+
+        ProcessFlightResponse result = response.getBody();
+        if (result == null) {
+            throw new RuntimeException("Empty response from FastAPI /v2/process endpoint");
         }
         return result;
     }

@@ -27,7 +27,15 @@ public class FlightAnalysisService {
     @Async
     public void analyzeAsync(Long flightId, byte[] fileBytes, String filename, String crewId, Long jobId) {
         FlightProcessingJob job = processingJobRepository.findById(jobId).orElseThrow();
+
+        // Set initial progress so the frontend sees RUNNING immediately
         job.setStatus("RUNNING");
+        job.setStage("VALIDATING_INPUT");
+        job.setProgressPct(5.0);
+        job.setMessage("Starting analysis — validating input file");
+        job.setCurrentStep(1);
+        job.setTotalSteps(12);
+        job.setUpdatedAt(LocalDateTime.now());
         processingJobRepository.save(job);
 
         try {
@@ -36,7 +44,7 @@ public class FlightAnalysisService {
             log.info("Calling FastAPI for flight {} crew {} file={} size={}",
                     flightId, crewId, filename, fileBytes.length);
 
-            // FastAPI'ye gönder
+            // FastAPI'ye gönder (v1 endpoint — Session 3 switches to /v2/process)
             ProcessFlightResponse result = fastApiClient.processFlightFile(fileBytes, filename, crewId, flightId);
 
             // Save results transactionally
@@ -47,8 +55,12 @@ public class FlightAnalysisService {
 
             processingJobRepository.findById(jobId).ifPresent(j -> {
                 j.setStatus("FAILED");
+                // Preserve the last known stage; fall back to VALIDATING_INPUT
+                if (j.getStage() == null) j.setStage("VALIDATING_INPUT");
+                j.setMessage("Analysis failed: " + ex.getMessage());
                 j.setErrorMessage(ex.getMessage());
                 j.setCompletedAt(LocalDateTime.now());
+                j.setUpdatedAt(LocalDateTime.now());
                 processingJobRepository.save(j);
             });
 

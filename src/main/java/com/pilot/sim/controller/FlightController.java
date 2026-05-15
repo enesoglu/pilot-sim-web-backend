@@ -4,10 +4,12 @@ import com.pilot.sim.dto.fastapi.CognitivePredictResponse;
 import com.pilot.sim.dto.response.FlightAnalysisResponse;
 import com.pilot.sim.dto.response.FlightEpochResponse;
 import com.pilot.sim.dto.response.FlightResponse;
+import com.pilot.sim.dto.response.ProcessingStatusResponse;
 import com.pilot.sim.entity.Role;
 import com.pilot.sim.security.CustomUserDetails;
 import com.pilot.sim.service.FastApiClient;
 import com.pilot.sim.service.FlightService;
+import com.pilot.sim.service.ProcessingStatusService;
 import io.swagger.v3.oas.annotations.Parameter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
@@ -20,14 +22,16 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 
 @RestController
 @RequestMapping("/api/flights")
 @RequiredArgsConstructor
 public class FlightController {
 
-    private final FlightService  flightService;
-    private final FastApiClient  fastApiClient;
+    private final FlightService           flightService;
+    private final FastApiClient           fastApiClient;
+    private final ProcessingStatusService processingStatusService;
 
     /**
      * Upload a flight CSV for analysis.
@@ -81,6 +85,22 @@ public class FlightController {
     @GetMapping("/{id}/status")
     public ResponseEntity<Map<String, String>> getStatus(@PathVariable Long id) {
         return ResponseEntity.ok(Map.of("status", flightService.getFlightStatus(id)));
+    }
+
+    /**
+     * GET /api/flights/{id}/processing
+     *
+     * Returns granular processing progress for the most recent job attached to
+     * this flight, including an ordered step timeline with per-step statuses.
+     * The frontend polls this endpoint while status is QUEUED or RUNNING.
+     */
+    @GetMapping("/{id}/processing")
+    public ResponseEntity<ProcessingStatusResponse> getProcessingStatus(@PathVariable Long id) {
+        try {
+            return ResponseEntity.ok(processingStatusService.getProcessingStatus(id));
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.notFound().build();
+        }
     }
 
     /** GET /api/flights/{id}/analysis */
