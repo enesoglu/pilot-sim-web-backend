@@ -2,6 +2,7 @@ package com.pilot.sim.service;
 
 import com.pilot.sim.dto.fastapi.CognitivePredictResponse;
 import com.pilot.sim.dto.fastapi.ProcessFlightResponse;
+import com.pilot.sim.dto.fastapi.v2.V2ProcessFlightResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -71,21 +72,16 @@ public class FastApiClient {
     /**
      * Calls POST /v2/process (FastAPI orchestrator).
      *
-     * NOTE — response-shape mismatch: /v2/process returns V2ProcessResponse which
-     * has a different JSON structure from ProcessFlightResponse (v1). Deserialising
-     * into ProcessFlightResponse here will silently produce a partially-populated
-     * object (e.g. no summary.data_quality, no performance, no processing_warnings).
-     *
-     * Before wiring this method into FlightAnalysisService, add a V2ProcessFlightResponse
-     * DTO (or a dedicated mapper) that handles the v2 shape and update
-     * saveAnalysisResults() accordingly. Until then, FlightAnalysisService continues
-     * to call processFlightFile() (v1 endpoint). See session 3 build-log for details.
+     * Returns V2ProcessFlightResponse which captures all v2 fields:
+     * input_mode, model_versions, summary (with data_quality, actual_crew_id_used,
+     * crew_id_fallback), epochs (with imputed_features), performance, feedback,
+     * and processing_warnings.
      *
      * @param callbackUrl   Full Spring URL FastAPI will PATCH after each stage,
      *                      e.g. http://localhost:8080/api/internal/processing-jobs/{jobId}/progress
      * @param callbackToken Shared secret for X-Internal-Token header.
      */
-    public ProcessFlightResponse processFlightFileV2(
+    public V2ProcessFlightResponse processFlightFileV2(
             byte[] fileBytes,
             String filename,
             String crewId,
@@ -114,14 +110,13 @@ public class FastApiClient {
 
         HttpEntity<MultiValueMap<String, Object>> request = new HttpEntity<>(body, headers);
 
-        // NOTE: response DTO mismatch — see Javadoc above before calling this in production.
-        ResponseEntity<ProcessFlightResponse> response = restTemplate.postForEntity(
+        ResponseEntity<V2ProcessFlightResponse> response = restTemplate.postForEntity(
                 baseUrl + "/v2/process",
                 request,
-                ProcessFlightResponse.class
+                V2ProcessFlightResponse.class
         );
 
-        ProcessFlightResponse result = response.getBody();
+        V2ProcessFlightResponse result = response.getBody();
         if (result == null) {
             throw new RuntimeException("Empty response from FastAPI /v2/process endpoint");
         }

@@ -3,6 +3,7 @@ package com.pilot.sim.controller;
 import com.pilot.sim.dto.fastapi.CognitivePredictResponse;
 import com.pilot.sim.dto.response.FlightAnalysisResponse;
 import com.pilot.sim.dto.response.FlightEpochResponse;
+import com.pilot.sim.dto.response.FlightFeedbackResponse;
 import com.pilot.sim.dto.response.FlightResponse;
 import com.pilot.sim.dto.response.ProcessingStatusResponse;
 import com.pilot.sim.entity.Role;
@@ -113,6 +114,25 @@ public class FlightController {
     @GetMapping("/{id}/epochs")
     public ResponseEntity<List<FlightEpochResponse>> getEpochs(@PathVariable Long id) {
         return ResponseEntity.ok(flightService.getEpochs(id));
+    }
+
+    /**
+     * GET /api/flights/{id}/feedback
+     *
+     * Returns persisted v2 feedback and performance results for a flight.
+     * Always returns a schema-compatible body: available=false with unavailableReason
+     * when feedback was not generated, so the frontend FeedbackTab handles both
+     * states without special-casing HTTP status codes.
+     *
+     * Returns 404 if no analysis record exists yet (flight still processing or failed).
+     */
+    @GetMapping("/{id}/feedback")
+    public ResponseEntity<FlightFeedbackResponse> getFeedback(@PathVariable Long id) {
+        try {
+            return ResponseEntity.ok(flightService.getFeedback(id));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.notFound().build();
+        }
     }
 
     /**

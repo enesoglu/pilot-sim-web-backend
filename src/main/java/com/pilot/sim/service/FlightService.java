@@ -1,7 +1,12 @@
 package com.pilot.sim.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.pilot.sim.dto.fastapi.v2.V2FeedbackResultDto;
+import com.pilot.sim.dto.fastapi.v2.V2PerformanceResultDto;
 import com.pilot.sim.dto.response.FlightAnalysisResponse;
 import com.pilot.sim.dto.response.FlightEpochResponse;
+import com.pilot.sim.dto.response.FlightFeedbackResponse;
 import com.pilot.sim.dto.response.FlightResponse;
 import com.pilot.sim.entity.*;
 import com.pilot.sim.mapper.FlightAnalysisMapper;
@@ -55,6 +60,7 @@ public class FlightService {
     private final FlightMapper                  flightMapper;
     private final FlightAnalysisMapper          analysisMapper;
     private final FlightEpochMapper             epochMapper;
+    private final ObjectMapper                  objectMapper;
 
     @Value("${video.max-size-bytes:4294967296}")
     private long videoMaxSizeBytes;
@@ -95,6 +101,7 @@ public class FlightService {
                 .user(user)
                 .scenario(scenario)
                 .status("PENDING")
+                .crewId(crewId)
                 .build();
         flight = flightRepository.save(flight);
 
@@ -203,6 +210,63 @@ public class FlightService {
         return flightRepository.findById(flightId)
                 .map(Flight::getStatus)
                 .orElse("NOT_FOUND");
+    }
+
+    /**
+     * GET /api/flights/{id}/feedback
+     *
+     * Reads persisted feedback_json and performance_json from FlightAnalysis.
+     * Returns an available=false response with a precise reason if feedback was
+     * not generated (missing IFD features, no baselines, etc.) rather than 404,
+     * so the frontend FeedbackTab handles both states without special-casing.
+     *
+     * Throws IllegalArgumentException (→ 404) if no analysis exists yet.
+     */
+    @Transactional(readOnly = true)
+    public FlightFeedbackResponse getFeedback(Long flightId) {
+        FlightAnalysis analysis = flightAnalysisRepository.findByFlightId(flightId)
+                .orElseThrow(() -> new IllegalArgumentException("Analysis not ready for flight " + flightId));
+
+        V2FeedbackResultDto feedback = parseJson(analysis.getFeedbackJson(), V2FeedbackResultDto.class);
+        V2PerformanceResultDto perf  = parseJson(analysis.getPerformanceJson(), V2PerformanceResultDto.class);
+
+        FlightFeedbackResponse.PerformanceDto perfDto = null;
+        if (perf != null) {
+            perfDto = FlightFeedbackResponse.PerformanceDto.builder()
+                    .available(Boolean.TRUE.equals(perf.getAvailable()))
+                    .unavailableReason(perf.getUnavailableReason())
+                    .score(perf.getScore())
+                    .profile(perf.getProfile())
+                    .features(perf.getFeatures())
+                    .build();
+        }
+
+        if (feedback == null || !Boolean.TRUE.equals(feedback.getAvailable())) {
+            String reason = feedback != null ? feedback.getUnavailableReason()
+                    : "Feedback not generated for this flight (pre-v2 or processing failed)";
+            return FlightFeedbackResponse.builder()
+                    .available(false)
+                    .unavailableReason(reason)
+                    .performance(perfDto)
+                    .build();
+        }
+
+        return FlightFeedbackResponse.builder()
+                .available(true)
+                .data(feedback.getData())
+                .performance(perfDto)
+                .build();
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T> T parseJson(String json, Class<T> type) {
+        if (json == null || json.isBlank()) return null;
+        try {
+            return objectMapper.readValue(json, type);
+        } catch (Exception e) {
+            log.warn("Failed to parse JSON field as {}: {}", type.getSimpleName(), e.getMessage());
+            return null;
+        }
     }
 
     // ── Video upload ─────────────────────────────────────────────────────────
