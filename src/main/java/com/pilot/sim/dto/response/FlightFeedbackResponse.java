@@ -1,5 +1,6 @@
 package com.pilot.sim.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Builder;
 import lombok.Data;
 
@@ -30,6 +31,8 @@ public class FlightFeedbackResponse {
     @Builder
     public static class PerformanceDto {
         private boolean available;
+        /** Serialized as snake_case to match FastAPI naming convention for nested blocks. */
+        @JsonProperty("unavailable_reason")
         private String unavailableReason;
         private Double score;
         private String profile;

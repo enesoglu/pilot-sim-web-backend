@@ -31,4 +31,11 @@ public class FlightAnalysisResponse {
     private Boolean stressModelOk;
     private Boolean loadModelOk;
     private boolean hasVideo;
+
+    // ── V2 metadata (Session 17) ──────────────────────────────────────────────
+    private String  inputMode;
+    private String  actualCrewIdUsed;
+    private Boolean crewIdFallback;
+    /** True when the uploaded file is a known-replay / model-ready CSV (training data slice). */
+    private Boolean knownReplay;
 }

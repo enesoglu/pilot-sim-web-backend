@@ -262,4 +262,94 @@ class FlightAnalysisServiceV2Test {
 
         assertThat(flight.getInputMode()).isEqualTo("legacy_model_ready_csv");
     }
+
+    // ── Session 17: knownReplay persistence ───────────────────────────────────
+
+    @Test
+    void saveAnalysisResultsV2_persistsKnownReplay_whenTrue() {
+        Flight flight = makeFlightWithJob(1L, 10L);
+        FlightProcessingJob job = new FlightProcessingJob();
+        job.setId(10L);
+
+        V2ProcessFlightResponse result = buildV2Response(false, false);
+        result.setKnownReplay(true);
+
+        service.saveAnalysisResultsV2(flight, job, result);
+
+        ArgumentCaptor<FlightAnalysis> captor = ArgumentCaptor.forClass(FlightAnalysis.class);
+        verify(flightAnalysisRepository).save(captor.capture());
+        assertThat(captor.getValue().getKnownReplay()).isTrue();
+    }
+
+    @Test
+    void saveAnalysisResultsV2_persistsKnownReplay_whenFalse() {
+        Flight flight = makeFlightWithJob(1L, 10L);
+        FlightProcessingJob job = new FlightProcessingJob();
+        job.setId(10L);
+
+        V2ProcessFlightResponse result = buildV2Response(false, false);
+        result.setKnownReplay(false);
+
+        service.saveAnalysisResultsV2(flight, job, result);
+
+        ArgumentCaptor<FlightAnalysis> captor = ArgumentCaptor.forClass(FlightAnalysis.class);
+        verify(flightAnalysisRepository).save(captor.capture());
+        assertThat(captor.getValue().getKnownReplay()).isFalse();
+    }
+
+    // ── Session 17: truthful final step statuses ──────────────────────────────
+
+    @Test
+    void saveAnalysisResultsV2_setsFinalStepStatusesJson_withTruthfulValues() throws Exception {
+        Flight flight = makeFlightWithJob(1L, 10L);
+        FlightProcessingJob job = new FlightProcessingJob();
+        job.setId(10L);
+
+        // stress=ok, cognitive=ok, performance=unavailable, feedback=unavailable
+        V2ProcessFlightResponse result = buildV2Response(false, false);
+
+        service.saveAnalysisResultsV2(flight, job, result);
+
+        ArgumentCaptor<FlightProcessingJob> jobCaptor = ArgumentCaptor.forClass(FlightProcessingJob.class);
+        verify(processingJobRepository).save(jobCaptor.capture());
+        FlightProcessingJob saved = jobCaptor.getValue();
+
+        assertThat(saved.getFinalStepStatusesJson()).isNotBlank();
+
+        // Parse and verify truthful statuses
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        @SuppressWarnings("unchecked")
+        Map<String, String> statuses = mapper.readValue(saved.getFinalStepStatusesJson(), Map.class);
+
+        assertThat(statuses.get("VALIDATING_INPUT")).isEqualTo("COMPLETED");
+        assertThat(statuses.get("PARSING_SOTERIA_FILES")).isEqualTo("SKIPPED");
+        assertThat(statuses.get("RUNNING_STRESS_MODEL")).isEqualTo("COMPLETED"); // stressModelOk=true
+        assertThat(statuses.get("RUNNING_COGNITIVE_MODELS")).isEqualTo("COMPLETED"); // loadModelOk=true
+        assertThat(statuses.get("RUNNING_PERFORMANCE_MODEL")).isEqualTo("SKIPPED"); // perf.available=false
+        assertThat(statuses.get("GENERATING_FEEDBACK")).isEqualTo("SKIPPED");       // feedback.available=false
+        assertThat(statuses.get("SAVING_RESULTS")).isEqualTo("COMPLETED");
+    }
+
+    @Test
+    void saveAnalysisResultsV2_setsFinalStepStatuses_allCompleted_whenAllAvailable() throws Exception {
+        Flight flight = makeFlightWithJob(1L, 10L);
+        FlightProcessingJob job = new FlightProcessingJob();
+        job.setId(10L);
+
+        // stress=ok, cognitive=ok, performance=available, feedback=available
+        V2ProcessFlightResponse result = buildV2Response(true, true);
+
+        service.saveAnalysisResultsV2(flight, job, result);
+
+        ArgumentCaptor<FlightProcessingJob> jobCaptor = ArgumentCaptor.forClass(FlightProcessingJob.class);
+        verify(processingJobRepository).save(jobCaptor.capture());
+
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        @SuppressWarnings("unchecked")
+        Map<String, String> statuses = mapper.readValue(
+                jobCaptor.getValue().getFinalStepStatusesJson(), Map.class);
+
+        assertThat(statuses.get("RUNNING_PERFORMANCE_MODEL")).isEqualTo("COMPLETED");
+        assertThat(statuses.get("GENERATING_FEEDBACK")).isEqualTo("COMPLETED");
+    }
 }

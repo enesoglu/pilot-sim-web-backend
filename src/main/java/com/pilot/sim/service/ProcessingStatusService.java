@@ -141,6 +141,9 @@ public class ProcessingStatusService {
         String currentStage = job.getStage();
         int    currentIdx   = (currentStage != null) ? STAGE_ORDER.indexOf(currentStage) : -1;
 
+        // If truthful final step statuses are persisted, use them directly
+        Map<String, String> finalStatuses = parseFinalStepStatuses(job.getFinalStepStatusesJson());
+
         List<ProcessingStepResponse> steps = new ArrayList<>();
         for (int i = 0; i < STAGE_ORDER.size(); i++) {
             String stage = STAGE_ORDER.get(i);
@@ -149,7 +152,13 @@ public class ProcessingStatusService {
             String stepMessage  = null;
             double stepProgress = 0.0;
 
-            if ("COMPLETED".equals(jobStatus)) {
+            if ("COMPLETED".equals(jobStatus) && finalStatuses != null) {
+                // Use persisted truthful status (may be COMPLETED, SKIPPED, UNAVAILABLE)
+                stepStatus  = finalStatuses.getOrDefault(stage, "COMPLETED");
+                stepProgress = "COMPLETED".equals(stepStatus) ? 100.0 : 0.0;
+
+            } else if ("COMPLETED".equals(jobStatus)) {
+                // Fallback for jobs completed before finalStepStatusesJson was introduced
                 stepStatus  = "COMPLETED";
                 stepProgress = 100.0;
 
@@ -199,6 +208,16 @@ public class ProcessingStatusService {
                     .build());
         }
         return steps;
+    }
+
+    private Map<String, String> parseFinalStepStatuses(String json) {
+        if (json == null || json.isBlank()) return null;
+        try {
+            return objectMapper.readValue(json, new TypeReference<>() {});
+        } catch (Exception e) {
+            log.warn("Could not parse finalStepStatusesJson: {}", e.getMessage());
+            return null;
+        }
     }
 
     private List<String> parseWarnings(String json) {

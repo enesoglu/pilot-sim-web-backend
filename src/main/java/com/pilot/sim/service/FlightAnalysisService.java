@@ -13,7 +13,9 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @Slf4j
 @Service
@@ -34,7 +36,7 @@ public class FlightAnalysisService {
     private String internalApiToken;
 
     @Async
-    public void analyzeAsync(Long flightId, byte[] fileBytes, String filename, String crewId, Long jobId) {
+    public void analyzeAsync(Long flightId, String storagePath, String filename, String crewId, Long jobId) {
         FlightProcessingJob job = processingJobRepository.findById(jobId).orElseThrow();
 
         // Set initial progress so the frontend sees RUNNING immediately
@@ -57,6 +59,14 @@ public class FlightAnalysisService {
             Flight flight = flightRepository.findById(flightId).orElseThrow();
 
             String callbackUrl = publicBaseUrl + "/api/internal/processing-jobs/" + jobId + "/progress";
+
+            // Read file bytes from the already-saved disk path (avoids double-read of MultipartFile)
+            byte[] fileBytes;
+            try {
+                fileBytes = java.nio.file.Files.readAllBytes(java.nio.file.Path.of(storagePath));
+            } catch (Exception e) {
+                throw new RuntimeException("Failed to read uploaded file from disk: " + storagePath, e);
+            }
 
             log.info("Calling FastAPI v2 for flight {} crew {} file={} size={} callback={}",
                     flightId, crewId, filename, fileBytes.length, callbackUrl);
@@ -116,6 +126,7 @@ public class FlightAnalysisService {
                 .processingWarningsJson(toJson(result.getProcessingWarnings()))
                 .performanceJson(toJson(result.getPerformance()))
                 .feedbackJson(toJson(result.getFeedback()))
+                .knownReplay(result.getKnownReplay())
                 .build();
         flightAnalysisRepository.save(analysis);
 
@@ -135,11 +146,32 @@ public class FlightAnalysisService {
         }
         flightRepository.save(flight);
 
+        // Compute truthful final step statuses from actual analysis results
+        boolean stressOk   = Boolean.TRUE.equals(summary.getStressModelOk());
+        boolean cogOk      = Boolean.TRUE.equals(summary.getLoadModelOk());
+        boolean perfOk     = result.getPerformance() != null && Boolean.TRUE.equals(result.getPerformance().getAvailable());
+        boolean feedbackOk = result.getFeedback()    != null && Boolean.TRUE.equals(result.getFeedback().getAvailable());
+
+        Map<String, String> finalSteps = new LinkedHashMap<>();
+        finalSteps.put("VALIDATING_INPUT",                "COMPLETED");
+        finalSteps.put("PARSING_SOTERIA_FILES",           "SKIPPED");     // model-ready input
+        finalSteps.put("SEGMENTING_EPOCHS",               "SKIPPED");
+        finalSteps.put("EXTRACTING_STRESS_FEATURES",      "SKIPPED");
+        finalSteps.put("EXTRACTING_COGNITIVE_FEATURES",   "SKIPPED");
+        finalSteps.put("EXTRACTING_PERFORMANCE_FEATURES", "SKIPPED");
+        finalSteps.put("RUNNING_STRESS_MODEL",            stressOk   ? "COMPLETED" : "SKIPPED");
+        finalSteps.put("RUNNING_COGNITIVE_MODELS",        cogOk      ? "COMPLETED" : "SKIPPED");
+        finalSteps.put("RUNNING_PERFORMANCE_MODEL",       perfOk     ? "COMPLETED" : "SKIPPED");
+        finalSteps.put("CALCULATING_EXPLAINABILITY",      cogOk      ? "COMPLETED" : "SKIPPED");
+        finalSteps.put("GENERATING_FEEDBACK",             feedbackOk ? "COMPLETED" : "SKIPPED");
+        finalSteps.put("SAVING_RESULTS",                  "COMPLETED");
+
         job.setStatus("COMPLETED");
         job.setStage("SAVING_RESULTS");
         job.setProgressPct(100.0);
         job.setCompletedAt(LocalDateTime.now());
         job.setUpdatedAt(LocalDateTime.now());
+        job.setFinalStepStatusesJson(toJson(finalSteps));
         processingJobRepository.save(job);
 
         int epochCount = epochDtos != null ? epochDtos.size() : 0;

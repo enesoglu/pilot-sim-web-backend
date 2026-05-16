@@ -116,4 +116,8 @@ public class FlightAnalysis {
 
     @Column(name = "feedback_json", columnDefinition = "TEXT")
     private String feedbackJson;
+
+    /** True when the uploaded file is a known-replay / model-ready CSV (slice of training data). */
+    @Column(name = "known_replay")
+    private Boolean knownReplay;
 }

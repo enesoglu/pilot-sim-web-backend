@@ -123,27 +123,20 @@ public class FlightService {
                 .build();
         processingJobRepository.save(job);
 
-        // Async'e geçmeden önce byte'ları oku — MultipartFile stream kapanabilir
-        byte[] fileBytes;
-        try {
-            fileBytes = file.getBytes();
-        } catch (IOException e) {
-            throw new RuntimeException("File read failed", e);
-        }
         String originalFilename = file.getOriginalFilename() != null
                 ? file.getOriginalFilename() : "flight.csv";
 
-        final Long flightId  = flight.getId();
-        final Long jobId     = job.getId();
-        final byte[] bytes   = fileBytes;
-        final String fname   = originalFilename;
+        final Long   flightId   = flight.getId();
+        final Long   jobId      = job.getId();
+        final String fname      = originalFilename;
+        final String savedPath  = storagePath;  // file already saved to disk — pass path, not bytes
 
         // Register async call to run AFTER this transaction commits —
         // so the FlightProcessingJob row is visible to the async thread.
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                flightAnalysisService.analyzeAsync(flightId, bytes, fname, crewId, jobId);
+                flightAnalysisService.analyzeAsync(flightId, savedPath, fname, crewId, jobId);
             }
         });
 

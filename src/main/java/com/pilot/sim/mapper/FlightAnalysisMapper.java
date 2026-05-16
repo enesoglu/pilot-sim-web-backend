@@ -13,7 +13,11 @@ public interface FlightAnalysisMapper {
     @Mapping(target = "flight.id", source = "flightId")
     FlightAnalysis toEntity(FlightAnalysisCreateRequest request);
 
-    @Mapping(target = "flightId", source = "flight.id")
-    @Mapping(target = "hasVideo", expression = "java(entity.getFlight().getVideoPath() != null)")
+    @Mapping(target = "flightId",        source = "flight.id")
+    @Mapping(target = "hasVideo",        expression = "java(entity.getFlight().getVideoPath() != null)")
+    @Mapping(target = "inputMode",       source = "inputMode")
+    @Mapping(target = "actualCrewIdUsed",source = "actualCrewIdUsed")
+    @Mapping(target = "crewIdFallback",  source = "crewIdFallback")
+    @Mapping(target = "knownReplay",     source = "knownReplay")
     FlightAnalysisResponse toResponse(FlightAnalysis entity);
 }

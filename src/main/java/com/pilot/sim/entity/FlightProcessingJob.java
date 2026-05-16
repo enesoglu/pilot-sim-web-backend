@@ -71,6 +71,15 @@ public class FlightProcessingJob {
     @Column(name = "processing_log", columnDefinition = "TEXT")
     private String processingLog;
 
+    /**
+     * JSON map of stage → stepStatus for the final completed state.
+     * Populated by FlightAnalysisService after saving results so the
+     * processing timeline shows truthful SKIPPED/COMPLETED per step.
+     * Example: {"RUNNING_STRESS_MODEL":"COMPLETED","RUNNING_COGNITIVE_MODELS":"SKIPPED"}
+     */
+    @Column(name = "final_step_statuses_json", columnDefinition = "TEXT")
+    private String finalStepStatusesJson;
+
     @PreUpdate
     @PrePersist
     protected void onUpdate() {

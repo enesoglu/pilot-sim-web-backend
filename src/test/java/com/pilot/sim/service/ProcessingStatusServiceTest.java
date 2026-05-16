@@ -224,4 +224,80 @@ class ProcessingStatusServiceTest {
 
         assertThat(service.getProcessingStatus(42L).getWarnings()).isEmpty();
     }
+
+    // ── Session 17: truthful step statuses from finalStepStatusesJson ─────────
+
+    @Test
+    void steps_whenCompleted_withFinalStatusJson_usesTruthfulStatuses() {
+        FlightProcessingJob job = makeJob("COMPLETED", "SAVING_RESULTS");
+        // Simulate: stress ran, cognitive ran, performance skipped, feedback skipped
+        job.setFinalStepStatusesJson("""
+            {
+              "VALIDATING_INPUT": "COMPLETED",
+              "PARSING_SOTERIA_FILES": "SKIPPED",
+              "SEGMENTING_EPOCHS": "SKIPPED",
+              "EXTRACTING_STRESS_FEATURES": "SKIPPED",
+              "EXTRACTING_COGNITIVE_FEATURES": "SKIPPED",
+              "EXTRACTING_PERFORMANCE_FEATURES": "SKIPPED",
+              "RUNNING_STRESS_MODEL": "COMPLETED",
+              "RUNNING_COGNITIVE_MODELS": "COMPLETED",
+              "RUNNING_PERFORMANCE_MODEL": "SKIPPED",
+              "CALCULATING_EXPLAINABILITY": "COMPLETED",
+              "GENERATING_FEEDBACK": "SKIPPED",
+              "SAVING_RESULTS": "COMPLETED"
+            }
+            """);
+
+        when(jobRepository.findTopByFlightIdOrderByStartedAtDesc(42L))
+                .thenReturn(Optional.of(job));
+
+        Map<String, String> statuses = stepMap(service.getProcessingStatus(42L));
+
+        assertThat(statuses.get("RUNNING_STRESS_MODEL")).isEqualTo("COMPLETED");
+        assertThat(statuses.get("RUNNING_COGNITIVE_MODELS")).isEqualTo("COMPLETED");
+        assertThat(statuses.get("RUNNING_PERFORMANCE_MODEL")).isEqualTo("SKIPPED");
+        assertThat(statuses.get("GENERATING_FEEDBACK")).isEqualTo("SKIPPED");
+        assertThat(statuses.get("SAVING_RESULTS")).isEqualTo("COMPLETED");
+        // Preprocessing stages should be SKIPPED for model-ready CSV
+        assertThat(statuses.get("PARSING_SOTERIA_FILES")).isEqualTo("SKIPPED");
+    }
+
+    @Test
+    void steps_whenCompleted_noFinalStatusJson_allCompletedFallback() {
+        // Jobs completed before Session 17 (no finalStepStatusesJson) fall back to allCompleted
+        FlightProcessingJob job = makeJob("COMPLETED", "SAVING_RESULTS");
+        job.setFinalStepStatusesJson(null);
+        when(jobRepository.findTopByFlightIdOrderByStartedAtDesc(42L))
+                .thenReturn(Optional.of(job));
+
+        ProcessingStatusResponse r = service.getProcessingStatus(42L);
+        assertThat(r.getSteps()).allMatch(s -> "COMPLETED".equals(s.getStatus()));
+    }
+
+    @Test
+    void steps_whenCompleted_withStressSkipped_stressModelStepIsSkipped() {
+        FlightProcessingJob job = makeJob("COMPLETED", "SAVING_RESULTS");
+        job.setFinalStepStatusesJson("""
+            {
+              "VALIDATING_INPUT": "COMPLETED",
+              "PARSING_SOTERIA_FILES": "SKIPPED",
+              "SEGMENTING_EPOCHS": "SKIPPED",
+              "EXTRACTING_STRESS_FEATURES": "SKIPPED",
+              "EXTRACTING_COGNITIVE_FEATURES": "SKIPPED",
+              "EXTRACTING_PERFORMANCE_FEATURES": "SKIPPED",
+              "RUNNING_STRESS_MODEL": "SKIPPED",
+              "RUNNING_COGNITIVE_MODELS": "SKIPPED",
+              "RUNNING_PERFORMANCE_MODEL": "SKIPPED",
+              "CALCULATING_EXPLAINABILITY": "SKIPPED",
+              "GENERATING_FEEDBACK": "SKIPPED",
+              "SAVING_RESULTS": "COMPLETED"
+            }
+            """);
+        when(jobRepository.findTopByFlightIdOrderByStartedAtDesc(42L))
+                .thenReturn(Optional.of(job));
+
+        Map<String, String> statuses = stepMap(service.getProcessingStatus(42L));
+        assertThat(statuses.get("RUNNING_STRESS_MODEL")).isEqualTo("SKIPPED");
+        assertThat(statuses.get("SAVING_RESULTS")).isEqualTo("COMPLETED");
+    }
 }
