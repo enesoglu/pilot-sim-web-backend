@@ -37,4 +37,8 @@ public class V2ProcessFlightResponse {
 
     @JsonProperty("processing_warnings")
     private List<String> processingWarnings;
+
+    /** True when the uploaded CSV is a known-replay / model-ready CSV (training data slice). */
+    @JsonProperty("known_replay")
+    private Boolean knownReplay;
 }
