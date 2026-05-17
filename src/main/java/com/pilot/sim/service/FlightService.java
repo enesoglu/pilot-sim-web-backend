@@ -194,7 +194,20 @@ public class FlightService {
     public List<FlightEpochResponse> getEpochs(Long flightId) {
         return flightEpochRepository.findByFlightId(flightId)
                 .stream()
-                .map(epochMapper::toResponse)
+                .map(epoch -> {
+                    FlightEpochResponse r = epochMapper.toResponse(epoch);
+                    if (epoch.getCognitiveExplanationJson() != null) {
+                        try {
+                            r.setCognitiveExplanation(objectMapper.readValue(
+                                    epoch.getCognitiveExplanationJson(),
+                                    new TypeReference<List<java.util.Map<String, Object>>>() {}));
+                        } catch (Exception ex) {
+                            log.warn("Failed to deserialize cognitiveExplanationJson for epoch {}: {}",
+                                    epoch.getEpochIndex(), ex.getMessage());
+                        }
+                    }
+                    return r;
+                })
                 .toList();
     }
 

@@ -192,6 +192,7 @@ public class FlightAnalysisService {
                 .gazeVarianceAnchoredZ(e.getGazeZ())
                 .taskLoadIndexSpecAnchoredZ(e.getTaskLoadZ())
                 .engagementIndexSpecAnchoredZ(e.getEngagementZ())
+                .cognitiveExplanationJson(toJson(e.getCognitiveExplanation()))
                 .build();
     }
 

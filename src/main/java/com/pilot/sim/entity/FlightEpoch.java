@@ -145,4 +145,8 @@ public class FlightEpoch {
 
     @Column(name = "taskload_sq_anchored_grad_z")
     private Float taskLoadSqAnchoredGradZ;
+
+    /** Serialized JSON array of CognitiveContribution objects from FastAPI V2. Null when cognitive did not run. */
+    @Column(name = "cognitive_explanation_json", columnDefinition = "TEXT")
+    private String cognitiveExplanationJson;
 }

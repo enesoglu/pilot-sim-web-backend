@@ -44,6 +44,15 @@ class FlightAnalysisServiceV2Test {
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
+    private List<Map<String, Object>> makeExplanation() {
+        Map<String, Object> contrib = new java.util.LinkedHashMap<>();
+        contrib.put("feature_name", "Fz_theta_beta_ratio");
+        contrib.put("score", 0.041);
+        contrib.put("direction", "positive");
+        contrib.put("pct", 22.5);
+        return List.of(contrib);
+    }
+
     private V2ProcessFlightResponse buildV2Response(boolean perfAvail, boolean feedAvail) {
         V2DataQualityDto dq = new V2DataQualityDto();
         dq.setStressFeaturesFound(81);
@@ -351,5 +360,49 @@ class FlightAnalysisServiceV2Test {
 
         assertThat(statuses.get("RUNNING_PERFORMANCE_MODEL")).isEqualTo("COMPLETED");
         assertThat(statuses.get("GENERATING_FEEDBACK")).isEqualTo("COMPLETED");
+    }
+
+    // ── Session 18: cognitive_explanation persistence ─────────────────────────
+
+    @Test
+    void saveAnalysisResultsV2_persistsCognitiveExplanationJson_whenPresent() {
+        Flight flight = makeFlightWithJob(1L, 10L);
+        FlightProcessingJob job = new FlightProcessingJob();
+        job.setId(10L);
+
+        V2ProcessFlightResponse result = buildV2Response(false, false);
+        // Inject explanation into the epoch DTO
+        result.getEpochs().get(0).setCognitiveExplanation(makeExplanation());
+
+        service.saveAnalysisResultsV2(flight, job, result);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<FlightEpoch>> captor = ArgumentCaptor.forClass(List.class);
+        verify(flightEpochRepository).saveAll(captor.capture());
+
+        FlightEpoch saved = captor.getValue().get(0);
+        assertThat(saved.getCognitiveExplanationJson()).isNotBlank();
+        assertThat(saved.getCognitiveExplanationJson()).contains("Fz_theta_beta_ratio");
+        assertThat(saved.getCognitiveExplanationJson()).contains("positive");
+    }
+
+    @Test
+    void saveAnalysisResultsV2_persistsCognitiveExplanationJson_nullWhenMissing() {
+        Flight flight = makeFlightWithJob(1L, 10L);
+        FlightProcessingJob job = new FlightProcessingJob();
+        job.setId(10L);
+
+        V2ProcessFlightResponse result = buildV2Response(false, false);
+        // Epoch has no explanation (cognitive did not run or failed)
+        result.getEpochs().get(0).setCognitiveExplanation(null);
+
+        service.saveAnalysisResultsV2(flight, job, result);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<FlightEpoch>> captor = ArgumentCaptor.forClass(List.class);
+        verify(flightEpochRepository).saveAll(captor.capture());
+
+        FlightEpoch saved = captor.getValue().get(0);
+        assertThat(saved.getCognitiveExplanationJson()).isNull();
     }
 }

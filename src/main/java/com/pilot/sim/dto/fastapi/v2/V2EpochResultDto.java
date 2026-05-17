@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 
 import java.util.List;
+import java.util.Map;
 
 @Data
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -55,4 +56,8 @@ public class V2EpochResultDto {
 
     @JsonProperty("engagement_z")
     private Float engagementZ;
+
+    /** Per-epoch SHAP explanation from uploaded-row cognitive model. Null when cognitive did not run. */
+    @JsonProperty("cognitive_explanation")
+    private List<Map<String, Object>> cognitiveExplanation;
 }
