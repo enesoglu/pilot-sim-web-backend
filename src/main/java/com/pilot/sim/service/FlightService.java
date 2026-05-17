@@ -173,6 +173,7 @@ public class FlightService {
                 .totalEpochs(a != null ? a.getTotalEpochs() : null)
                 .stressModelOk(a != null ? a.getStressModelOk() : null)
                 .loadModelOk(a != null ? a.getLoadModelOk() : null)
+                .knownReplay(a != null ? a.getKnownReplay() : null)
                 .build();
     }
 
