@@ -89,12 +89,15 @@ public class FlightAnalysisService {
                 if (j.getStage() == null) j.setStage("VALIDATING_INPUT");
                 j.setMessage(userMessage);
                 j.setErrorMessage(userMessage);
-                // Surface the structured error detail as a warning entry so the frontend can display it
-                if (errorInfo != null && errorInfo.details() != null && !errorInfo.details().isEmpty()) {
+                // Surface structured details as human-readable warnings the frontend can display
+                if (errorInfo != null) {
                     List<String> warnings = new ArrayList<>();
-                    warnings.add("error_code:" + errorInfo.errorCode());
-                    errorInfo.details().forEach((k, v) -> warnings.add(k + ":" + v));
-                    j.setWarningsJson(toJson(warnings));
+                    warnings.add("Error code: " + errorInfo.errorCode());
+                    Object missing = errorInfo.details() != null ? errorInfo.details().get("missing_artifacts") : null;
+                    if (missing instanceof List<?> list && !list.isEmpty()) {
+                        warnings.add("Missing " + list.size() + " required artifacts: " + list);
+                    }
+                    if (!warnings.isEmpty()) j.setWarningsJson(toJson(warnings));
                 }
                 j.setCompletedAt(LocalDateTime.now());
                 j.setUpdatedAt(LocalDateTime.now());
