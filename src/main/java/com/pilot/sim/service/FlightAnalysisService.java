@@ -1,6 +1,7 @@
 package com.pilot.sim.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pilot.sim.dto.fastapi.v2.V2EpochResultDto;
 import com.pilot.sim.dto.fastapi.v2.V2ProcessFlightResponse;
@@ -11,8 +12,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpClientErrorException;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -75,13 +78,41 @@ public class FlightAnalysisService {
 
             saveAnalysisResultsV2(flight, job, result);
 
+        } catch (HttpClientErrorException ex) {
+            // Specific handler for FastAPI HTTP errors — parse structured 422 detail
+            FastApiErrorInfo errorInfo = parseFastApiError(ex);
+            String userMessage = errorInfo != null ? errorInfo.userMessage() : ex.getClass().getSimpleName() + ": " + ex.getMessage();
+            log.error("Flight {} FastAPI HTTP error ({}): {}", flightId, ex.getStatusCode(), userMessage);
+
+            processingJobRepository.findById(jobId).ifPresent(j -> {
+                j.setStatus("FAILED");
+                if (j.getStage() == null) j.setStage("VALIDATING_INPUT");
+                j.setMessage(userMessage);
+                j.setErrorMessage(userMessage);
+                // Surface the structured error detail as a warning entry so the frontend can display it
+                if (errorInfo != null && errorInfo.details() != null && !errorInfo.details().isEmpty()) {
+                    List<String> warnings = new ArrayList<>();
+                    warnings.add("error_code:" + errorInfo.errorCode());
+                    errorInfo.details().forEach((k, v) -> warnings.add(k + ":" + v));
+                    j.setWarningsJson(toJson(warnings));
+                }
+                j.setCompletedAt(LocalDateTime.now());
+                j.setUpdatedAt(LocalDateTime.now());
+                processingJobRepository.save(j);
+            });
+
+            flightRepository.findById(flightId).ifPresent(f -> {
+                f.setStatus("FAILED");
+                flightRepository.save(f);
+            });
+
         } catch (Exception ex) {
             log.error("Flight {} analysis FAILED: {}", flightId, ex.getMessage(), ex);
 
             processingJobRepository.findById(jobId).ifPresent(j -> {
                 j.setStatus("FAILED");
                 if (j.getStage() == null) j.setStage("VALIDATING_INPUT");
-                j.setMessage("Analysis failed: " + ex.getMessage());
+                j.setMessage(ex.getClass().getSimpleName() + ": " + ex.getMessage());
                 j.setErrorMessage(ex.getMessage());
                 j.setCompletedAt(LocalDateTime.now());
                 j.setUpdatedAt(LocalDateTime.now());
@@ -93,6 +124,54 @@ public class FlightAnalysisService {
                 flightRepository.save(f);
             });
         }
+    }
+
+    /** Structured error extracted from a FastAPI HTTP error response. */
+    record FastApiErrorInfo(String errorCode, String userMessage, Map<String, Object> details) {}
+
+    /**
+     * Parses FastAPI's structured error body from an HTTP client error.
+     * FastAPI 422 errors have shape: {"detail": {"error": "...", ...extra_fields}}
+     * Returns null if the body is not a recognisable FastAPI error.
+     */
+    /** Package-private for testing. */
+    FastApiErrorInfo parseFastApiError(HttpClientErrorException ex) {
+        try {
+            String body = ex.getResponseBodyAsString();
+            if (body == null || body.isBlank()) return null;
+
+            Map<String, Object> root = objectMapper.readValue(body, new TypeReference<>() {});
+            Object detailRaw = root.get("detail");
+
+            if (detailRaw instanceof Map<?, ?> detailMap) {
+                String errorCode = String.valueOf(detailMap.get("error"));
+                Map<String, Object> details = new LinkedHashMap<>();
+                detailMap.forEach((k, v) -> {
+                    if (!"error".equals(k)) details.put(String.valueOf(k), v);
+                });
+                String userMessage = buildUserMessage(errorCode, details);
+                return new FastApiErrorInfo(errorCode, userMessage, details);
+            } else if (detailRaw instanceof String s) {
+                return new FastApiErrorInfo("unknown", "FastAPI: " + s, Map.of());
+            }
+            return null;
+        } catch (Exception parseEx) {
+            log.debug("Could not parse FastAPI error body: {}", parseEx.getMessage());
+            return null;
+        }
+    }
+
+    private String buildUserMessage(String errorCode, Map<String, Object> details) {
+        return switch (errorCode) {
+            case "soteria_preprocessing_unavailable" -> {
+                Object missing = details.get("missing_artifacts");
+                int count = (missing instanceof List<?> l) ? l.size() : 0;
+                yield "SOTERIA preprocessing not available" + (count > 0 ? " — " + count + " artifacts missing" : "");
+            }
+            case "no_usable_features" -> "No usable features found in uploaded file";
+            case "unsupported_input"  -> "Unsupported file format";
+            default -> "FastAPI error: " + errorCode;
+        };
     }
 
     protected void saveAnalysisResultsV2(Flight flight, FlightProcessingJob job, V2ProcessFlightResponse result) {

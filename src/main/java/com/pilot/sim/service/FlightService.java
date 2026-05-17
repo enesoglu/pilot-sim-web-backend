@@ -188,7 +188,25 @@ public class FlightService {
     public FlightAnalysisResponse getAnalysis(Long flightId) {
         FlightAnalysis analysis = flightAnalysisRepository.findByFlightId(flightId)
                 .orElseThrow(() -> new IllegalArgumentException("Analysis not ready for flight " + flightId));
-        return analysisMapper.toResponse(analysis);
+        FlightAnalysisResponse response = analysisMapper.toResponse(analysis);
+        // Populate JSON-parsed v2 extended fields that MapStruct cannot handle directly
+        response.setModelVersions(parseJson(analysis.getModelVersionsJson(),
+                new TypeReference<java.util.Map<String, String>>() {}));
+        response.setDataQuality(parseJson(analysis.getDataQualityJson(),
+                new TypeReference<java.util.Map<String, Object>>() {}));
+        response.setProcessingWarnings(parseJson(analysis.getProcessingWarningsJson(),
+                new TypeReference<java.util.List<String>>() {}));
+        return response;
+    }
+
+    private <T> T parseJson(String json, TypeReference<T> type) {
+        if (json == null || json.isBlank()) return null;
+        try {
+            return objectMapper.readValue(json, type);
+        } catch (Exception e) {
+            log.warn("Failed to parse JSON field: {}", e.getMessage());
+            return null;
+        }
     }
 
     @Transactional(readOnly = true)
