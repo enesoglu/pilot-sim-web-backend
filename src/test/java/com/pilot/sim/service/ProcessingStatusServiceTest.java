@@ -36,8 +36,13 @@ class ProcessingStatusServiceTest {
     // ── Helpers ───────────────────────────────────────────────────────────────
 
     private FlightProcessingJob makeJob(String status, String stage) {
+        return makeJob(status, stage, null);
+    }
+
+    private FlightProcessingJob makeJob(String status, String stage, String inputMode) {
         Flight flight = new Flight();
         flight.setId(42L);
+        flight.setInputMode(inputMode);
 
         FlightProcessingJob job = new FlightProcessingJob();
         job.setId(1L);
@@ -106,6 +111,24 @@ class ProcessingStatusServiceTest {
         assertThat(completed + running + pending).isEqualTo(12);
         assertThat(completed).isGreaterThan(0);
         assertThat(pending).isGreaterThan(0);
+    }
+
+    @Test
+    void steps_whenRunningModelReady_middleStage_skipsPreprocessingStages() {
+        FlightProcessingJob job = makeJob("RUNNING", "RUNNING_STRESS_MODEL", "model_ready_package");
+        when(jobRepository.findTopByFlightIdOrderByStartedAtDesc(42L))
+                .thenReturn(Optional.of(job));
+
+        Map<String, String> statuses = stepMap(service.getProcessingStatus(42L));
+
+        assertThat(statuses.get("VALIDATING_INPUT")).isEqualTo("COMPLETED");
+        assertThat(statuses.get("PARSING_SOTERIA_FILES")).isEqualTo("SKIPPED");
+        assertThat(statuses.get("SEGMENTING_EPOCHS")).isEqualTo("SKIPPED");
+        assertThat(statuses.get("EXTRACTING_STRESS_FEATURES")).isEqualTo("SKIPPED");
+        assertThat(statuses.get("EXTRACTING_COGNITIVE_FEATURES")).isEqualTo("SKIPPED");
+        assertThat(statuses.get("EXTRACTING_PERFORMANCE_FEATURES")).isEqualTo("SKIPPED");
+        assertThat(statuses.get("RUNNING_STRESS_MODEL")).isEqualTo("RUNNING");
+        assertThat(statuses.get("RUNNING_COGNITIVE_MODELS")).isEqualTo("PENDING");
     }
 
     @Test

@@ -127,8 +127,8 @@ class FlightAnalysis422Test {
     }
 
     @Test
-    void parseFastApiError_invalidJson_returnsNull() {
-        var ex = makeException(500, "not json at all");
+    void parseFastApiError_422InvalidJson_returnsNull() {
+        var ex = makeException(422, "not json at all");
 
         FlightAnalysisService.FastApiErrorInfo info = service.parseFastApiError(ex);
 

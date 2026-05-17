@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Set;
 
 @Slf4j
 @Service
@@ -42,6 +43,19 @@ public class ProcessingStatusService {
             "CALCULATING_EXPLAINABILITY",
             "GENERATING_FEEDBACK",
             "SAVING_RESULTS"
+    );
+
+    private static final Set<String> MODEL_READY_INPUT_MODES = Set.of(
+            "legacy_model_ready_csv",
+            "model_ready_package"
+    );
+
+    private static final Set<String> MODEL_READY_PREPROCESSING_STAGES = Set.of(
+            "PARSING_SOTERIA_FILES",
+            "SEGMENTING_EPOCHS",
+            "EXTRACTING_STRESS_FEATURES",
+            "EXTRACTING_COGNITIVE_FEATURES",
+            "EXTRACTING_PERFORMANCE_FEATURES"
     );
 
     private static final Map<String, String> STAGE_LABELS = Map.ofEntries(
@@ -140,6 +154,7 @@ public class ProcessingStatusService {
         String jobStatus    = job.getStatus();
         String currentStage = job.getStage();
         int    currentIdx   = (currentStage != null) ? STAGE_ORDER.indexOf(currentStage) : -1;
+        boolean modelReadyInput = isModelReadyInput(job);
 
         // If truthful final step statuses are persisted, use them directly
         Map<String, String> finalStatuses = parseFinalStepStatuses(job.getFinalStepStatusesJson());
@@ -152,7 +167,12 @@ public class ProcessingStatusService {
             String stepMessage  = null;
             double stepProgress = 0.0;
 
-            if ("COMPLETED".equals(jobStatus) && finalStatuses != null) {
+            if (modelReadyInput
+                    && !"QUEUED".equals(jobStatus)
+                    && MODEL_READY_PREPROCESSING_STAGES.contains(stage)) {
+                stepStatus = "SKIPPED";
+
+            } else if ("COMPLETED".equals(jobStatus) && finalStatuses != null) {
                 // Use persisted truthful status (may be COMPLETED, SKIPPED, UNAVAILABLE)
                 stepStatus  = finalStatuses.getOrDefault(stage, "COMPLETED");
                 stepProgress = "COMPLETED".equals(stepStatus) ? 100.0 : 0.0;
@@ -208,6 +228,13 @@ public class ProcessingStatusService {
                     .build());
         }
         return steps;
+    }
+
+    private boolean isModelReadyInput(FlightProcessingJob job) {
+        if (job.getFlight() == null || job.getFlight().getInputMode() == null) {
+            return false;
+        }
+        return MODEL_READY_INPUT_MODES.contains(job.getFlight().getInputMode());
     }
 
     private Map<String, String> parseFinalStepStatuses(String json) {

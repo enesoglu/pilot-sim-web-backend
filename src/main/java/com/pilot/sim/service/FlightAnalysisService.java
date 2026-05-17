@@ -14,11 +14,14 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpClientErrorException;
 
+import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.zip.ZipFile;
 
 @Slf4j
 @Service
@@ -41,6 +44,7 @@ public class FlightAnalysisService {
     @Async
     public void analyzeAsync(Long flightId, String storagePath, String filename, String crewId, Long jobId) {
         FlightProcessingJob job = processingJobRepository.findById(jobId).orElseThrow();
+        String detectedInputMode = detectInputModeForTimeline(filename, storagePath);
 
         // Set initial progress so the frontend sees RUNNING immediately
         job.setStatus("RUNNING");
@@ -55,6 +59,9 @@ public class FlightAnalysisService {
         // Also move Flight to PROCESSING so frontend status polling is accurate
         flightRepository.findById(flightId).ifPresent(f -> {
             f.setStatus("PROCESSING");
+            if (detectedInputMode != null) {
+                f.setInputMode(detectedInputMode);
+            }
             flightRepository.save(f);
         });
 
@@ -286,6 +293,25 @@ public class FlightAnalysisService {
             return objectMapper.writeValueAsString(obj);
         } catch (JsonProcessingException e) {
             log.warn("Failed to serialize v2 field to JSON: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    private String detectInputModeForTimeline(String filename, String storagePath) {
+        String lower = filename != null ? filename.toLowerCase(Locale.ROOT) : "";
+        if (lower.endsWith(".csv")) {
+            return "legacy_model_ready_csv";
+        }
+        if (!lower.endsWith(".zip")) {
+            return null;
+        }
+
+        try (ZipFile zip = new ZipFile(Path.of(storagePath).toFile())) {
+            return zip.getEntry("manifest.json") != null
+                    ? "model_ready_package"
+                    : "soteria_processing_zip";
+        } catch (Exception e) {
+            log.debug("Could not inspect ZIP input mode for timeline: {}", e.getMessage());
             return null;
         }
     }
