@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -81,8 +82,12 @@ public class FastApiClient {
      *                      e.g. http://localhost:8080/api/internal/processing-jobs/{jobId}/progress
      * @param callbackToken Shared secret for X-Internal-Token header.
      */
+    /**
+     * V2 variant — accepts a Path to the already-saved file on disk.
+     * Uses FileSystemResource so the file is streamed rather than read into memory.
+     */
     public V2ProcessFlightResponse processFlightFileV2(
-            byte[] fileBytes,
+            java.nio.file.Path filePath,
             String filename,
             String crewId,
             Long flightId,
@@ -92,7 +97,8 @@ public class FastApiClient {
 
         final String fname = (filename != null && !filename.isEmpty()) ? filename : "upload.csv";
 
-        ByteArrayResource fileResource = new ByteArrayResource(fileBytes) {
+        // FileSystemResource streams directly from disk — no byte[] load
+        FileSystemResource fileResource = new FileSystemResource(filePath) {
             @Override public String getFilename() { return fname; }
         };
 

@@ -469,7 +469,7 @@ public class FlightService {
             Files.createDirectories(uploadDir);
             String filename = UUID.randomUUID() + "_" + file.getOriginalFilename();
             Path target = uploadDir.resolve(filename);
-            Files.write(target, file.getBytes());
+            Files.copy(file.getInputStream(), target, StandardCopyOption.REPLACE_EXISTING);
             return target.toString();
         } catch (IOException e) {
             throw new RuntimeException("File storage failed", e);

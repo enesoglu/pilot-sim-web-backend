@@ -60,19 +60,14 @@ public class FlightAnalysisService {
 
             String callbackUrl = publicBaseUrl + "/api/internal/processing-jobs/" + jobId + "/progress";
 
-            // Read file bytes from the already-saved disk path (avoids double-read of MultipartFile)
-            byte[] fileBytes;
-            try {
-                fileBytes = java.nio.file.Files.readAllBytes(java.nio.file.Path.of(storagePath));
-            } catch (Exception e) {
-                throw new RuntimeException("Failed to read uploaded file from disk: " + storagePath, e);
-            }
+            // Pass the already-saved path directly — FastApiClient streams from disk, no byte[] load
+            java.nio.file.Path uploadedPath = java.nio.file.Path.of(storagePath);
 
-            log.info("Calling FastAPI v2 for flight {} crew {} file={} size={} callback={}",
-                    flightId, crewId, filename, fileBytes.length, callbackUrl);
+            log.info("Calling FastAPI v2 for flight {} crew {} file={} path={} callback={}",
+                    flightId, crewId, filename, storagePath, callbackUrl);
 
             V2ProcessFlightResponse result = fastApiClient.processFlightFileV2(
-                    fileBytes, filename, crewId, flightId, jobId, callbackUrl, internalApiToken);
+                    uploadedPath, filename, crewId, flightId, jobId, callbackUrl, internalApiToken);
 
             if (result.getSummary() == null) {
                 throw new RuntimeException("FastAPI /v2/process returned null summary");
