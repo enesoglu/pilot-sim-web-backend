@@ -26,4 +26,6 @@ public class FlightListItemResponse {
     private Integer totalEpochs;
     private Boolean stressModelOk;
     private Boolean loadModelOk;
+    /** True when the uploaded file is a known-replay / training-data slice. Null when no analysis. */
+    private Boolean knownReplay;
 }

@@ -88,4 +88,36 @@ public class FlightAnalysis {
 
     @Column(name = "load_model_ok")
     private Boolean loadModelOk;
+
+    // ── V2 metadata fields ─────────────────────────────────────────────────────
+    // Added in Session 9. JSON TEXT columns avoid schema churn when the v2
+    // response shape evolves. Spring uses Hibernate ddl-auto=update to add them.
+
+    @Column(name = "input_mode")
+    private String inputMode;
+
+    @Column(name = "actual_crew_id_used")
+    private String actualCrewIdUsed;
+
+    @Column(name = "crew_id_fallback")
+    private Boolean crewIdFallback;
+
+    @Column(name = "model_versions_json", columnDefinition = "TEXT")
+    private String modelVersionsJson;
+
+    @Column(name = "data_quality_json", columnDefinition = "TEXT")
+    private String dataQualityJson;
+
+    @Column(name = "processing_warnings_json", columnDefinition = "TEXT")
+    private String processingWarningsJson;
+
+    @Column(name = "performance_json", columnDefinition = "TEXT")
+    private String performanceJson;
+
+    @Column(name = "feedback_json", columnDefinition = "TEXT")
+    private String feedbackJson;
+
+    /** True when the uploaded file is a known-replay / model-ready CSV (slice of training data). */
+    @Column(name = "known_replay")
+    private Boolean knownReplay;
 }

@@ -11,4 +11,6 @@ public class FlightResponse {
     private Integer durationSeconds;
     private String status;
     private LocalDateTime createdAt;
+    private String crewId;
+    private String inputMode;
 }

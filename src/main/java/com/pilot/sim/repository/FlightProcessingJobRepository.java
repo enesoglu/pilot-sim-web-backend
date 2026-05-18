@@ -10,4 +10,7 @@ import java.util.List;
 public interface FlightProcessingJobRepository extends JpaRepository<FlightProcessingJob, Long> {
     List<FlightProcessingJob> findByFlightId(Long flightId);
     List<FlightProcessingJob> findByStatus(String status);
+
+    /** Returns the most recent job for a flight (used by the processing-status endpoint). */
+    java.util.Optional<FlightProcessingJob> findTopByFlightIdOrderByStartedAtDesc(Long flightId);
 }

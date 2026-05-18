@@ -44,6 +44,10 @@ public class SecurityConfig {
                         .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         // Permit authentication endpoints
                         .requestMatchers("/api/auth/**").permitAll()
+                        // Internal machine-to-machine endpoints (FastAPI progress callbacks).
+                        // JWT is not used here; the controller validates X-Internal-Token.
+                        // This path must never be exposed to the public internet.
+                        .requestMatchers("/api/internal/**").permitAll()
                         // Permit Swagger endpoints
                         .requestMatchers(
                                 "/v3/api-docs",

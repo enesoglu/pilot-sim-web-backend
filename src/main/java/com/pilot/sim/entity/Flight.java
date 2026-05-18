@@ -32,6 +32,14 @@ public class Flight {
 
     private String status;
 
+    /** LOCO crew ID requested at upload time (e.g. "c1"). */
+    @Column(name = "crew_id")
+    private String crewId;
+
+    /** Upload input mode determined by FastAPI (auto, legacy_model_ready_csv, etc.). */
+    @Column(name = "input_mode")
+    private String inputMode;
+
     @Column(name = "video_path")
     private String videoPath;
 

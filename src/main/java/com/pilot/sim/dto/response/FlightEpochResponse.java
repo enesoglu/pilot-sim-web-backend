@@ -2,6 +2,9 @@ package com.pilot.sim.dto.response;
 
 import lombok.Data;
 
+import java.util.List;
+import java.util.Map;
+
 @Data
 public class FlightEpochResponse {
     private Long id;
@@ -50,4 +53,10 @@ public class FlightEpochResponse {
     private Float taskLoadSqAnchoredLag1Z;
     private Float taskLoadSqAnchoredLag2Z;
     private Float taskLoadSqAnchoredGradZ;
+
+    /** Per-epoch SHAP contributors from FastAPI V2. Null when cognitive model did not run. */
+    private List<Map<String, Object>> cognitiveExplanation;
+
+    /** Per-epoch SHAP contributors from FastAPI V2 stress model. Null when stress did not run. */
+    private List<Map<String, Object>> stressExplanation;
 }

@@ -14,5 +14,7 @@ public interface FlightEpochMapper {
     FlightEpoch toEntity(FlightEpochCreateRequest request);
 
     @Mapping(target = "flightId", source = "flight.id")
+    @Mapping(target = "cognitiveExplanation", ignore = true)
+    @Mapping(target = "stressExplanation", ignore = true)
     FlightEpochResponse toResponse(FlightEpoch entity);
 }

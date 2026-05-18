@@ -1,7 +1,12 @@
 package com.pilot.sim.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.pilot.sim.dto.fastapi.v2.V2FeedbackResultDto;
+import com.pilot.sim.dto.fastapi.v2.V2PerformanceResultDto;
 import com.pilot.sim.dto.response.FlightAnalysisResponse;
 import com.pilot.sim.dto.response.FlightEpochResponse;
+import com.pilot.sim.dto.response.FlightFeedbackResponse;
 import com.pilot.sim.dto.response.FlightResponse;
 import com.pilot.sim.entity.*;
 import com.pilot.sim.mapper.FlightAnalysisMapper;
@@ -55,6 +60,7 @@ public class FlightService {
     private final FlightMapper                  flightMapper;
     private final FlightAnalysisMapper          analysisMapper;
     private final FlightEpochMapper             epochMapper;
+    private final ObjectMapper                  objectMapper;
 
     @Value("${video.max-size-bytes:4294967296}")
     private long videoMaxSizeBytes;
@@ -95,6 +101,7 @@ public class FlightService {
                 .user(user)
                 .scenario(scenario)
                 .status("PENDING")
+                .crewId(crewId)
                 .build();
         flight = flightRepository.save(flight);
 
@@ -116,27 +123,20 @@ public class FlightService {
                 .build();
         processingJobRepository.save(job);
 
-        // Async'e geçmeden önce byte'ları oku — MultipartFile stream kapanabilir
-        byte[] fileBytes;
-        try {
-            fileBytes = file.getBytes();
-        } catch (IOException e) {
-            throw new RuntimeException("File read failed", e);
-        }
         String originalFilename = file.getOriginalFilename() != null
                 ? file.getOriginalFilename() : "flight.csv";
 
-        final Long flightId  = flight.getId();
-        final Long jobId     = job.getId();
-        final byte[] bytes   = fileBytes;
-        final String fname   = originalFilename;
+        final Long   flightId   = flight.getId();
+        final Long   jobId      = job.getId();
+        final String fname      = originalFilename;
+        final String savedPath  = storagePath;  // file already saved to disk — pass path, not bytes
 
         // Register async call to run AFTER this transaction commits —
         // so the FlightProcessingJob row is visible to the async thread.
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                flightAnalysisService.analyzeAsync(flightId, bytes, fname, crewId, jobId);
+                flightAnalysisService.analyzeAsync(flightId, savedPath, fname, crewId, jobId);
             }
         });
 
@@ -173,6 +173,7 @@ public class FlightService {
                 .totalEpochs(a != null ? a.getTotalEpochs() : null)
                 .stressModelOk(a != null ? a.getStressModelOk() : null)
                 .loadModelOk(a != null ? a.getLoadModelOk() : null)
+                .knownReplay(a != null ? a.getKnownReplay() : null)
                 .build();
     }
 
@@ -187,14 +188,55 @@ public class FlightService {
     public FlightAnalysisResponse getAnalysis(Long flightId) {
         FlightAnalysis analysis = flightAnalysisRepository.findByFlightId(flightId)
                 .orElseThrow(() -> new IllegalArgumentException("Analysis not ready for flight " + flightId));
-        return analysisMapper.toResponse(analysis);
+        FlightAnalysisResponse response = analysisMapper.toResponse(analysis);
+        // Populate JSON-parsed v2 extended fields that MapStruct cannot handle directly
+        response.setModelVersions(parseJson(analysis.getModelVersionsJson(),
+                new TypeReference<java.util.Map<String, String>>() {}));
+        response.setDataQuality(parseJson(analysis.getDataQualityJson(),
+                new TypeReference<java.util.Map<String, Object>>() {}));
+        response.setProcessingWarnings(parseJson(analysis.getProcessingWarningsJson(),
+                new TypeReference<java.util.List<String>>() {}));
+        return response;
+    }
+
+    private <T> T parseJson(String json, TypeReference<T> type) {
+        if (json == null || json.isBlank()) return null;
+        try {
+            return objectMapper.readValue(json, type);
+        } catch (Exception e) {
+            log.warn("Failed to parse JSON field: {}", e.getMessage());
+            return null;
+        }
     }
 
     @Transactional(readOnly = true)
     public List<FlightEpochResponse> getEpochs(Long flightId) {
         return flightEpochRepository.findByFlightId(flightId)
                 .stream()
-                .map(epochMapper::toResponse)
+                .map(epoch -> {
+                    FlightEpochResponse r = epochMapper.toResponse(epoch);
+                    if (epoch.getCognitiveExplanationJson() != null) {
+                        try {
+                            r.setCognitiveExplanation(objectMapper.readValue(
+                                    epoch.getCognitiveExplanationJson(),
+                                    new TypeReference<List<java.util.Map<String, Object>>>() {}));
+                        } catch (Exception ex) {
+                            log.warn("Failed to deserialize cognitiveExplanationJson for epoch {}: {}",
+                                    epoch.getEpochIndex(), ex.getMessage());
+                        }
+                    }
+                    if (epoch.getStressExplanationJson() != null) {
+                        try {
+                            r.setStressExplanation(objectMapper.readValue(
+                                    epoch.getStressExplanationJson(),
+                                    new TypeReference<List<java.util.Map<String, Object>>>() {}));
+                        } catch (Exception ex) {
+                            log.warn("Failed to deserialize stressExplanationJson for epoch {}: {}",
+                                    epoch.getEpochIndex(), ex.getMessage());
+                        }
+                    }
+                    return r;
+                })
                 .toList();
     }
 
@@ -203,6 +245,63 @@ public class FlightService {
         return flightRepository.findById(flightId)
                 .map(Flight::getStatus)
                 .orElse("NOT_FOUND");
+    }
+
+    /**
+     * GET /api/flights/{id}/feedback
+     *
+     * Reads persisted feedback_json and performance_json from FlightAnalysis.
+     * Returns an available=false response with a precise reason if feedback was
+     * not generated (missing IFD features, no baselines, etc.) rather than 404,
+     * so the frontend FeedbackTab handles both states without special-casing.
+     *
+     * Throws IllegalArgumentException (→ 404) if no analysis exists yet.
+     */
+    @Transactional(readOnly = true)
+    public FlightFeedbackResponse getFeedback(Long flightId) {
+        FlightAnalysis analysis = flightAnalysisRepository.findByFlightId(flightId)
+                .orElseThrow(() -> new IllegalArgumentException("Analysis not ready for flight " + flightId));
+
+        V2FeedbackResultDto feedback = parseJson(analysis.getFeedbackJson(), V2FeedbackResultDto.class);
+        V2PerformanceResultDto perf  = parseJson(analysis.getPerformanceJson(), V2PerformanceResultDto.class);
+
+        FlightFeedbackResponse.PerformanceDto perfDto = null;
+        if (perf != null) {
+            perfDto = FlightFeedbackResponse.PerformanceDto.builder()
+                    .available(Boolean.TRUE.equals(perf.getAvailable()))
+                    .unavailableReason(perf.getUnavailableReason())
+                    .score(perf.getScore())
+                    .profile(perf.getProfile())
+                    .features(perf.getFeatures())
+                    .build();
+        }
+
+        if (feedback == null || !Boolean.TRUE.equals(feedback.getAvailable())) {
+            String reason = feedback != null ? feedback.getUnavailableReason()
+                    : "Feedback not generated for this flight (pre-v2 or processing failed)";
+            return FlightFeedbackResponse.builder()
+                    .available(false)
+                    .unavailableReason(reason)
+                    .performance(perfDto)
+                    .build();
+        }
+
+        return FlightFeedbackResponse.builder()
+                .available(true)
+                .data(feedback.getData())
+                .performance(perfDto)
+                .build();
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T> T parseJson(String json, Class<T> type) {
+        if (json == null || json.isBlank()) return null;
+        try {
+            return objectMapper.readValue(json, type);
+        } catch (Exception e) {
+            log.warn("Failed to parse JSON field as {}: {}", type.getSimpleName(), e.getMessage());
+            return null;
+        }
     }
 
     // ── Video upload ─────────────────────────────────────────────────────────
@@ -399,7 +498,7 @@ public class FlightService {
             Files.createDirectories(uploadDir);
             String filename = UUID.randomUUID() + "_" + file.getOriginalFilename();
             Path target = uploadDir.resolve(filename);
-            Files.write(target, file.getBytes());
+            Files.copy(file.getInputStream(), target, StandardCopyOption.REPLACE_EXISTING);
             return target.toString();
         } catch (IOException e) {
             throw new RuntimeException("File storage failed", e);

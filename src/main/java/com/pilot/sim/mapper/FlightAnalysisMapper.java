@@ -13,7 +13,15 @@ public interface FlightAnalysisMapper {
     @Mapping(target = "flight.id", source = "flightId")
     FlightAnalysis toEntity(FlightAnalysisCreateRequest request);
 
-    @Mapping(target = "flightId", source = "flight.id")
-    @Mapping(target = "hasVideo", expression = "java(entity.getFlight().getVideoPath() != null)")
+    @Mapping(target = "flightId",          source = "flight.id")
+    @Mapping(target = "hasVideo",          expression = "java(entity.getFlight().getVideoPath() != null)")
+    @Mapping(target = "inputMode",         source = "inputMode")
+    @Mapping(target = "actualCrewIdUsed",  source = "actualCrewIdUsed")
+    @Mapping(target = "crewIdFallback",    source = "crewIdFallback")
+    @Mapping(target = "knownReplay",       source = "knownReplay")
+    // JSON-parsed fields set by FlightService.getAnalysis() after mapping
+    @Mapping(target = "modelVersions",     ignore = true)
+    @Mapping(target = "dataQuality",       ignore = true)
+    @Mapping(target = "processingWarnings",ignore = true)
     FlightAnalysisResponse toResponse(FlightAnalysis entity);
 }

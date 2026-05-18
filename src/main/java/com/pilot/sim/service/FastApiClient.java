@@ -2,10 +2,12 @@ package com.pilot.sim.service;
 
 import com.pilot.sim.dto.fastapi.CognitivePredictResponse;
 import com.pilot.sim.dto.fastapi.ProcessFlightResponse;
+import com.pilot.sim.dto.fastapi.v2.V2ProcessFlightResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -36,7 +38,7 @@ public class FastApiClient {
     /**
      * CSV byte'larını FastAPI'ye multipart olarak gönder.
      * RestTemplate kullanılır — multipart/form-data için daha güvenilir.
-     * Corresponds to: POST /process
+     * Corresponds to: POST /process  (v1 legacy endpoint)
      */
     public ProcessFlightResponse processFlightFile(byte[] fileBytes, String filename, String crewId, Long flightId) {
         final String fname = (filename != null && !filename.isEmpty()) ? filename : "upload.csv";
@@ -64,6 +66,65 @@ public class FastApiClient {
         ProcessFlightResponse result = response.getBody();
         if (result == null) {
             throw new RuntimeException("Empty response from FastAPI /process endpoint");
+        }
+        return result;
+    }
+
+    /**
+     * Calls POST /v2/process (FastAPI orchestrator).
+     *
+     * Returns V2ProcessFlightResponse which captures all v2 fields:
+     * input_mode, model_versions, summary (with data_quality, actual_crew_id_used,
+     * crew_id_fallback), epochs (with imputed_features), performance, feedback,
+     * and processing_warnings.
+     *
+     * @param callbackUrl   Full Spring URL FastAPI will PATCH after each stage,
+     *                      e.g. http://localhost:8080/api/internal/processing-jobs/{jobId}/progress
+     * @param callbackToken Shared secret for X-Internal-Token header.
+     */
+    /**
+     * V2 variant — accepts a Path to the already-saved file on disk.
+     * Uses FileSystemResource so the file is streamed rather than read into memory.
+     */
+    public V2ProcessFlightResponse processFlightFileV2(
+            java.nio.file.Path filePath,
+            String filename,
+            String crewId,
+            Long flightId,
+            Long jobId,
+            String callbackUrl,
+            String callbackToken) {
+
+        final String fname = (filename != null && !filename.isEmpty()) ? filename : "upload.csv";
+
+        // FileSystemResource streams directly from disk — no byte[] load
+        FileSystemResource fileResource = new FileSystemResource(filePath) {
+            @Override public String getFilename() { return fname; }
+        };
+
+        MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
+        body.add("file",         fileResource);
+        body.add("crew_id",      crewId);
+        body.add("flight_id",    String.valueOf(flightId));
+        body.add("job_id",       String.valueOf(jobId));
+        body.add("input_mode",   "auto");
+        if (callbackUrl   != null) body.add("callback_url",   callbackUrl);
+        if (callbackToken != null) body.add("callback_token", callbackToken);
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+
+        HttpEntity<MultiValueMap<String, Object>> request = new HttpEntity<>(body, headers);
+
+        ResponseEntity<V2ProcessFlightResponse> response = restTemplate.postForEntity(
+                baseUrl + "/v2/process",
+                request,
+                V2ProcessFlightResponse.class
+        );
+
+        V2ProcessFlightResponse result = response.getBody();
+        if (result == null) {
+            throw new RuntimeException("Empty response from FastAPI /v2/process endpoint");
         }
         return result;
     }
