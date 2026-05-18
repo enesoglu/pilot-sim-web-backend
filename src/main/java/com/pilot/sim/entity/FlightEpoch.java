@@ -149,4 +149,8 @@ public class FlightEpoch {
     /** Serialized JSON array of CognitiveContribution objects from FastAPI V2. Null when cognitive did not run. */
     @Column(name = "cognitive_explanation_json", columnDefinition = "TEXT")
     private String cognitiveExplanationJson;
+
+    /** Serialized JSON array of StressContribution objects from FastAPI V2. Null when stress did not run. */
+    @Column(name = "stress_explanation_json", columnDefinition = "TEXT")
+    private String stressExplanationJson;
 }

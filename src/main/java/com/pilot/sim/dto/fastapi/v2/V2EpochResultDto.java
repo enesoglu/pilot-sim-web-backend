@@ -63,4 +63,8 @@ public class V2EpochResultDto {
     /** Per-epoch SHAP explanation from uploaded-row cognitive model. Null when cognitive did not run. */
     @JsonProperty("cognitive_explanation")
     private List<Map<String, Object>> cognitiveExplanation;
+
+    /** Per-epoch SHAP explanation from uploaded-row V16 stress model. Null when stress did not run. */
+    @JsonProperty("stress_explanation")
+    private List<Map<String, Object>> stressExplanation;
 }

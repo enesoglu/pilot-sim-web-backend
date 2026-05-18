@@ -56,4 +56,7 @@ public class FlightEpochResponse {
 
     /** Per-epoch SHAP contributors from FastAPI V2. Null when cognitive model did not run. */
     private List<Map<String, Object>> cognitiveExplanation;
+
+    /** Per-epoch SHAP contributors from FastAPI V2 stress model. Null when stress did not run. */
+    private List<Map<String, Object>> stressExplanation;
 }

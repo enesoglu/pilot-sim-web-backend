@@ -225,6 +225,16 @@ public class FlightService {
                                     epoch.getEpochIndex(), ex.getMessage());
                         }
                     }
+                    if (epoch.getStressExplanationJson() != null) {
+                        try {
+                            r.setStressExplanation(objectMapper.readValue(
+                                    epoch.getStressExplanationJson(),
+                                    new TypeReference<List<java.util.Map<String, Object>>>() {}));
+                        } catch (Exception ex) {
+                            log.warn("Failed to deserialize stressExplanationJson for epoch {}: {}",
+                                    epoch.getEpochIndex(), ex.getMessage());
+                        }
+                    }
                     return r;
                 })
                 .toList();

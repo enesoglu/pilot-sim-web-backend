@@ -278,6 +278,7 @@ public class FlightAnalysisService {
                 .taskLoadIndexSpecAnchoredZ(e.getTaskLoadZ())
                 .engagementIndexSpecAnchoredZ(e.getEngagementZ())
                 .cognitiveExplanationJson(toJson(e.getCognitiveExplanation()))
+                .stressExplanationJson(toJson(e.getStressExplanation()))
                 .build();
     }
 
