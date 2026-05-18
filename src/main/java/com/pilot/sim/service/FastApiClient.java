@@ -92,6 +92,7 @@ public class FastApiClient {
             String crewId,
             Long flightId,
             Long jobId,
+            Long scenarioId,
             String callbackUrl,
             String callbackToken) {
 
@@ -108,6 +109,7 @@ public class FastApiClient {
         body.add("flight_id",    String.valueOf(flightId));
         body.add("job_id",       String.valueOf(jobId));
         body.add("input_mode",   "auto");
+        if (scenarioId != null) body.add("scenario_id", String.valueOf(scenarioId));
         if (callbackUrl   != null) body.add("callback_url",   callbackUrl);
         if (callbackToken != null) body.add("callback_token", callbackToken);
 

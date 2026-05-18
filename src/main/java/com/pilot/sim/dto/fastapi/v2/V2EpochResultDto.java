@@ -42,6 +42,42 @@ public class V2EpochResultDto {
     @JsonProperty("beats_per_min")
     private Float beatsPerMin;
 
+    @JsonProperty("hr_var")
+    private Float hrVar;
+
+    @JsonProperty("head_heading_avg")
+    private Float headHeadingAvg;
+
+    @JsonProperty("head_heading_std")
+    private Float headHeadingStd;
+
+    @JsonProperty("pupil_d_avg")
+    private Float pupilDAvg;
+
+    @JsonProperty("pupil_d_std")
+    private Float pupilDStd;
+
+    @JsonProperty("gaze_variance")
+    private Float gazeVariance;
+
+    @JsonProperty("gaze_vel_avg")
+    private Float gazeVelAvg;
+
+    @JsonProperty("gaze_vel_std")
+    private Float gazeVelStd;
+
+    @JsonProperty("task_load_index_spec")
+    private Float taskLoadIndexSpec;
+
+    @JsonProperty("engagement_index_spec")
+    private Float engagementIndexSpec;
+
+    @JsonProperty("hr_hrv_ratio")
+    private Float hrHrvRatio;
+
+    @JsonProperty("task_load_sq")
+    private Float taskLoadSq;
+
     @JsonProperty("hr_z")
     private Float hrZ;
 

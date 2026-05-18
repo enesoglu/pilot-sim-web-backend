@@ -38,6 +38,42 @@ public class FlightEpoch {
     @Column(name = "beats_per_min")
     private Float beatsPerMin;
 
+    @Column(name = "hr_var")
+    private Float hrVar;
+
+    @Column(name = "head_heading_avg")
+    private Float headHeadingAvg;
+
+    @Column(name = "head_heading_std")
+    private Float headHeadingStd;
+
+    @Column(name = "pupil_d_avg")
+    private Float pupilDAvg;
+
+    @Column(name = "pupil_d_std")
+    private Float pupilDStd;
+
+    @Column(name = "gaze_variance")
+    private Float gazeVariance;
+
+    @Column(name = "gaze_vel_avg")
+    private Float gazeVelAvg;
+
+    @Column(name = "gaze_vel_std")
+    private Float gazeVelStd;
+
+    @Column(name = "taskload_index_spec")
+    private Float taskLoadIndexSpec;
+
+    @Column(name = "engagement_index_spec")
+    private Float engagementIndexSpec;
+
+    @Column(name = "hr_hrv_ratio")
+    private Float hrHrvRatio;
+
+    @Column(name = "taskload_sq")
+    private Float taskLoadSq;
+
     @Column(name = "beats_per_min_anchored_z")
     private Float beatsPerMinAnchoredZ;
 

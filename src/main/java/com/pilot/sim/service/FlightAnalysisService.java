@@ -77,7 +77,9 @@ public class FlightAnalysisService {
                     flightId, crewId, filename, storagePath, callbackUrl);
 
             V2ProcessFlightResponse result = fastApiClient.processFlightFileV2(
-                    uploadedPath, filename, crewId, flightId, jobId, callbackUrl, internalApiToken);
+                    uploadedPath, filename, crewId, flightId, jobId,
+                    flight.getScenario() != null ? flight.getScenario().getId() : null,
+                    callbackUrl, internalApiToken);
 
             if (result.getSummary() == null) {
                 throw new RuntimeException("FastAPI /v2/process returned null summary");
@@ -246,7 +248,7 @@ public class FlightAnalysisService {
         finalSteps.put("RUNNING_STRESS_MODEL",            stressOk   ? "COMPLETED" : "SKIPPED");
         finalSteps.put("RUNNING_COGNITIVE_MODELS",        cogOk      ? "COMPLETED" : "SKIPPED");
         finalSteps.put("RUNNING_PERFORMANCE_MODEL",       perfOk     ? "COMPLETED" : "SKIPPED");
-        finalSteps.put("CALCULATING_EXPLAINABILITY",      cogOk      ? "COMPLETED" : "SKIPPED");
+        finalSteps.put("CALCULATING_EXPLAINABILITY",      (stressOk || cogOk) ? "COMPLETED" : "SKIPPED");
         finalSteps.put("GENERATING_FEEDBACK",             feedbackOk ? "COMPLETED" : "SKIPPED");
         finalSteps.put("SAVING_RESULTS",                  "COMPLETED");
 
@@ -271,6 +273,18 @@ public class FlightAnalysisService {
                 .stressProbability(e.getStressProba())
                 .loadProbability(e.getLoadProba())
                 .beatsPerMin(e.getBeatsPerMin())
+                .hrVar(e.getHrVar())
+                .headHeadingAvg(e.getHeadHeadingAvg())
+                .headHeadingStd(e.getHeadHeadingStd())
+                .pupilDAvg(e.getPupilDAvg())
+                .pupilDStd(e.getPupilDStd())
+                .gazeVariance(e.getGazeVariance())
+                .gazeVelAvg(e.getGazeVelAvg())
+                .gazeVelStd(e.getGazeVelStd())
+                .taskLoadIndexSpec(e.getTaskLoadIndexSpec())
+                .engagementIndexSpec(e.getEngagementIndexSpec())
+                .hrHrvRatio(e.getHrHrvRatio())
+                .taskLoadSq(e.getTaskLoadSq())
                 .beatsPerMinAnchoredZ(e.getHrZ())
                 .hrVarAnchoredZ(e.getHrvZ())
                 .pupilDAvgAnchoredZ(e.getPupilZ())

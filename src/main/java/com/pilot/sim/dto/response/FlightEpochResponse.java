@@ -17,6 +17,18 @@ public class FlightEpochResponse {
     private Float stressProbability;
     private Float loadProbability;
     private Float beatsPerMin;
+    private Float hrVar;
+    private Float headHeadingAvg;
+    private Float headHeadingStd;
+    private Float pupilDAvg;
+    private Float pupilDStd;
+    private Float gazeVariance;
+    private Float gazeVelAvg;
+    private Float gazeVelStd;
+    private Float taskLoadIndexSpec;
+    private Float engagementIndexSpec;
+    private Float hrHrvRatio;
+    private Float taskLoadSq;
     private Float beatsPerMinAnchoredZ;
     private Float hrVarAnchoredZ;
     private Float gazeVarianceAnchoredZ;
