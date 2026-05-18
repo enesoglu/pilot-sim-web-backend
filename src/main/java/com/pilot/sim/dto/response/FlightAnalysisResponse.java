@@ -11,8 +11,6 @@ public class FlightAnalysisResponse {
     private Long flightId;
     private LocalDateTime processedAt;
     private String modelVersion;
-    private Float cpi;
-    private String cpiClass;
     private Float peakStressPct;
     private Float highStressDurationPct;
     private Float avgCognitiveLoadPct;
