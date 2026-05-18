@@ -39,6 +39,9 @@ public class V2EpochResultDto {
     @JsonProperty("imputed_features")
     private List<String> imputedFeatures;
 
+    @JsonProperty("beats_per_min")
+    private Float beatsPerMin;
+
     @JsonProperty("hr_z")
     private Float hrZ;
 

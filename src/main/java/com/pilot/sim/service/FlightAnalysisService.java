@@ -270,6 +270,7 @@ public class FlightAnalysisService {
                 .epochIndex(e.getEpochIdx())
                 .stressProbability(e.getStressProba())
                 .loadProbability(e.getLoadProba())
+                .beatsPerMin(e.getBeatsPerMin())
                 .beatsPerMinAnchoredZ(e.getHrZ())
                 .hrVarAnchoredZ(e.getHrvZ())
                 .pupilDAvgAnchoredZ(e.getPupilZ())
