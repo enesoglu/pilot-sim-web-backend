@@ -178,7 +178,7 @@ public class FlightController {
 
     /** GET /api/flights/ml/health — check FastAPI is up */
     @GetMapping("/ml/health")
-    public ResponseEntity<Map<String, Boolean>> mlHealth() {
-        return ResponseEntity.ok(Map.of("fastapi_healthy", fastApiClient.isHealthy()));
+    public ResponseEntity<Map<String, Object>> mlHealth() {
+        return ResponseEntity.ok(fastApiClient.getHealthDetails());
     }
 }

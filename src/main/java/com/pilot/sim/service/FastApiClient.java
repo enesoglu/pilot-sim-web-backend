@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -17,6 +18,10 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestTemplate;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 @Slf4j
 @Service
@@ -162,6 +167,30 @@ public class FastApiClient {
         } catch (Exception e) {
             log.warn("FastAPI health check failed: {}", e.getMessage());
             return false;
+        }
+    }
+
+    public Map<String, Object> getHealthDetails() {
+        try {
+            Map<String, Object> v2Health = restClient.get()
+                    .uri("/v2/health")
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<>() {});
+
+            Map<String, Object> details = new LinkedHashMap<>();
+            details.put("fastapi_healthy", true);
+            if (v2Health != null) {
+                details.putAll(v2Health);
+            }
+            details.put("fastapi_healthy", true);
+            details.putIfAbsent("loaded_crews", List.of());
+            return details;
+        } catch (Exception e) {
+            log.warn("FastAPI v2 health details failed: {}", e.getMessage());
+            return Map.of(
+                    "fastapi_healthy", false,
+                    "loaded_crews", List.of()
+            );
         }
     }
 }
