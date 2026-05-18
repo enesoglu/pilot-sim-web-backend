@@ -9,4 +9,5 @@ public class ScenarioResponse {
     private String title;
     private String description;
     private String goal;
+    private Boolean active;
 }

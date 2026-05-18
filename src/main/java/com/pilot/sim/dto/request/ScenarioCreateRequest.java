@@ -13,4 +13,5 @@ public class ScenarioCreateRequest {
 
     private String description;
     private String goal;
+    private Boolean active = true;
 }

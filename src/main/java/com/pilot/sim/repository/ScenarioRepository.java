@@ -10,4 +10,5 @@ import java.util.Optional;
 @Repository
 public interface ScenarioRepository extends JpaRepository<Scenario, Long> {
     Optional<Scenario> findByCode(String code);
+    List<Scenario> findAllByOrderByIdAsc();
 }

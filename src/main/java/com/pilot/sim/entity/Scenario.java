@@ -27,6 +27,10 @@ public class Scenario {
     @Column(columnDefinition = "TEXT")
     private String goal;
 
+    /** False for NASA scenarios documented but not flown in SOTERIA. */
+    @Builder.Default
+    private Boolean active = true;
+
     @OneToMany(mappedBy = "scenario", cascade = CascadeType.ALL)
     @Builder.Default
     private List<Flight> flights = new ArrayList<>();

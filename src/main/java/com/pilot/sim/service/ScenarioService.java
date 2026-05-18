@@ -26,13 +26,16 @@ public class ScenarioService {
 
     public ScenarioResponse createScenario(ScenarioCreateRequest request) {
         Scenario scenario = scenarioMapper.toEntity(request);
+        if (scenario.getActive() == null) {
+            scenario.setActive(true);
+        }
         Scenario savedScenario = scenarioRepository.save(scenario);
         return scenarioMapper.toResponse(savedScenario);
     }
 
     @Transactional(readOnly = true)
     public List<ScenarioResponse> getAllScenarios() {
-        return scenarioRepository.findAll().stream()
+        return scenarioRepository.findAllByOrderByIdAsc().stream()
                 .map(scenarioMapper::toResponse)
                 .collect(Collectors.toList());
     }
