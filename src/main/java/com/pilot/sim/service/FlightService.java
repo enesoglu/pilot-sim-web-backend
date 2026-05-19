@@ -157,6 +157,16 @@ public class FlightService {
 
     private com.pilot.sim.dto.response.FlightListItemResponse toListItem(Flight f) {
         var a = f.getAnalysis();
+        // Extract canonical score from performance_json and PAAS profile from feedback_json.
+        // Falls back to null if JSON is absent or unparseable.
+        Float  score            = null;
+        String performanceLevel = null;
+        String profile          = null;
+        if (a != null) {
+            score            = extractPerformanceScore(a.getPerformanceJson());
+            performanceLevel = extractPerformanceLevel(a.getPerformanceJson());
+            profile          = extractPaasProfile(a.getFeedbackJson());
+        }
         return com.pilot.sim.dto.response.FlightListItemResponse.builder()
                 .id(f.getId())
                 .userId(f.getUser().getId())
@@ -165,8 +175,9 @@ public class FlightService {
                 .status(f.getStatus())
                 .createdAt(f.getCreatedAt())
                 .durationSeconds(f.getDurationSeconds())
-                .cpi(a != null ? a.getCpi() : null)
-                .cpiClass(a != null ? a.getCpiClass() : null)
+                .score(score)
+                .profile(profile)
+                .performanceLevel(performanceLevel)
                 .peakStressPct(a != null ? a.getPeakStressPct() : null)
                 .highStressDurationPct(a != null ? a.getHighStressDurationPct() : null)
                 .avgCognitiveLoadPct(a != null ? a.getAvgCognitiveLoadPct() : null)
@@ -175,6 +186,45 @@ public class FlightService {
                 .loadModelOk(a != null ? a.getLoadModelOk() : null)
                 .knownReplay(a != null ? a.getKnownReplay() : null)
                 .build();
+    }
+
+    /** Cheap extractor: parses just the `.score` field out of performance_json. */
+    private Float extractPerformanceScore(String performanceJson) {
+        if (performanceJson == null || performanceJson.isBlank()) return null;
+        try {
+            var node = objectMapper.readTree(performanceJson);
+            var sc = node.get("score");
+            if (sc == null || sc.isNull()) return null;
+            return (float) sc.asDouble();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Cheap extractor: parses just the `.profile` field out of performance_json (5-level performance level). */
+    private String extractPerformanceLevel(String performanceJson) {
+        if (performanceJson == null || performanceJson.isBlank()) return null;
+        try {
+            var node = objectMapper.readTree(performanceJson);
+            var p = node.get("profile");
+            return (p == null || p.isNull()) ? null : p.asText();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Cheap extractor: parses just `.data.profil` (the PAAS 4-quadrant pilot profile) out of feedback_json. */
+    private String extractPaasProfile(String feedbackJson) {
+        if (feedbackJson == null || feedbackJson.isBlank()) return null;
+        try {
+            var node = objectMapper.readTree(feedbackJson);
+            var data = node.get("data");
+            if (data == null || data.isNull()) return null;
+            var profil = data.get("profil");
+            return (profil == null || profil.isNull()) ? null : profil.asText();
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     @Transactional(readOnly = true)

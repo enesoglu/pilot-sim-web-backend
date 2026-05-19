@@ -18,8 +18,12 @@ public class FlightListItemResponse {
     private Integer       durationSeconds;
 
     // Analiz özeti (COMPLETED ise dolu, değilse null)
-    private Float   cpi;
-    private String  cpiClass;
+    /** Canonical 0-100 flight score from performance_json.score. Replaces legacy cpi. */
+    private Float   score;
+    /** PAAS pilot profile from feedback_json.data.profil (Usta Pilot / Gayretli Pilot / Gelisme Potansiyeli / Destek Gerektirir). Replaces legacy cpiClass. */
+    private String  profile;
+    /** Performance level from performance_json.profile (Mukemmel / Iyi / Orta / Dusuk / CokDusuk). Finer-grained than `profile`. */
+    private String  performanceLevel;
     private Float   peakStressPct;
     private Float   highStressDurationPct;
     private Float   avgCognitiveLoadPct;
