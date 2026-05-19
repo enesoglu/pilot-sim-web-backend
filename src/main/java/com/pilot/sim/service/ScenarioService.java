@@ -1,5 +1,6 @@
 package com.pilot.sim.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pilot.sim.dto.request.ScenarioCreateRequest;
 import com.pilot.sim.dto.response.ScenarioResponse;
 import com.pilot.sim.entity.Scenario;
@@ -23,6 +24,7 @@ public class ScenarioService {
     private final ScenarioRepository scenarioRepository;
     private final ScenarioMapper scenarioMapper;
     private final FlightRepository flightRepository;
+    private final ObjectMapper objectMapper;
 
     public ScenarioResponse createScenario(ScenarioCreateRequest request) {
         Scenario scenario = scenarioMapper.toEntity(request);
@@ -57,8 +59,9 @@ public class ScenarioService {
         }
 
         java.util.DoubleSummaryStatistics stats = flights.stream()
-                .filter(f -> f.getAnalysis() != null && f.getAnalysis().getCpi() != null)
-                .mapToDouble(f -> f.getAnalysis().getCpi())
+                .map(this::extractFlightScore)
+                .filter(java.util.Objects::nonNull)
+                .mapToDouble(Double::doubleValue)
                 .summaryStatistics();
 
         if (stats.getCount() == 0) {
@@ -78,16 +81,46 @@ public class ScenarioService {
         List<Flight> flights = flightRepository.findByScenarioId(id);
 
         return flights.stream()
-                .filter(f -> f.getAnalysis() != null && f.getAnalysis().getCpi() != null)
-                .sorted((f1, f2) -> Double.compare(f2.getAnalysis().getCpi(), f1.getAnalysis().getCpi()))
+                .map(f -> new ScoredFlight(f, extractFlightScore(f)))
+                .filter(sf -> sf.score() != null)
+                .sorted((sf1, sf2) -> Double.compare(sf2.score(), sf1.score()))
                 .limit(10)
-                .map(f -> com.pilot.sim.dto.response.LeaderboardEntryDto.builder()
+                .map(sf -> {
+                    Flight f = sf.flight();
+                    return com.pilot.sim.dto.response.LeaderboardEntryDto.builder()
                         .pilotId(f.getUser().getId())
                         .pilotName(f.getUser().getFullName())
-                        .cpi(f.getAnalysis().getCpi().doubleValue())
+                        .cpi(sf.score())
                         .flightId(f.getId())
                         .completedAt(f.getCreatedAt() != null ? f.getCreatedAt().format(java.time.format.DateTimeFormatter.ISO_LOCAL_DATE) : "")
-                        .build())
+                        .build();
+                })
                 .collect(Collectors.toList());
     }
+
+    private Double extractFlightScore(Flight flight) {
+        if (flight.getAnalysis() == null) {
+            return null;
+        }
+        Double score = extractPerformanceScore(flight.getAnalysis().getPerformanceJson());
+        if (score != null) {
+            return score;
+        }
+        Float legacyCpi = flight.getAnalysis().getCpi();
+        return legacyCpi != null ? legacyCpi.doubleValue() : null;
+    }
+
+    private Double extractPerformanceScore(String performanceJson) {
+        if (performanceJson == null || performanceJson.isBlank()) {
+            return null;
+        }
+        try {
+            var score = objectMapper.readTree(performanceJson).get("score");
+            return (score == null || score.isNull()) ? null : score.asDouble();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private record ScoredFlight(Flight flight, Double score) {}
 }
