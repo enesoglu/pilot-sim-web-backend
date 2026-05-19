@@ -23,5 +23,8 @@ public interface FlightAnalysisMapper {
     @Mapping(target = "modelVersions",     ignore = true)
     @Mapping(target = "dataQuality",       ignore = true)
     @Mapping(target = "processingWarnings",ignore = true)
+    @Mapping(target = "score",             ignore = true)
+    @Mapping(target = "profile",           ignore = true)
+    @Mapping(target = "performanceLevel",  ignore = true)
     FlightAnalysisResponse toResponse(FlightAnalysis entity);
 }

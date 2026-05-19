@@ -39,6 +39,14 @@ public class FlightAnalysisResponse {
     /** True when the uploaded file is a known-replay / model-ready CSV (training data slice). */
     private Boolean knownReplay;
 
+    // ── Canonical V2 score + profile fields (mirror of FlightListItem) ────────
+    /** 0..100 flight score from performance_json.score (replaces legacy cpi). */
+    private Float   score;
+    /** PAAS 4-quadrant pilot profile from feedback_json.data.profil (replaces legacy cpiClass). */
+    private String  profile;
+    /** 5-level performance band from performance_json.profile. */
+    private String  performanceLevel;
+
     // ── V2 extended metadata (Session 23 / contract-cleanup) ─────────────────
     /** model_versions map from FastAPI: {"stress":"loco-v16","cognitive":"loco-v5",...} */
     private Map<String, String> modelVersions;

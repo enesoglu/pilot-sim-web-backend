@@ -246,6 +246,11 @@ public class FlightService {
                 new TypeReference<java.util.Map<String, Object>>() {}));
         response.setProcessingWarnings(parseJson(analysis.getProcessingWarningsJson(),
                 new TypeReference<java.util.List<String>>() {}));
+        // Canonical score + profile — extracted from the same JSON columns used
+        // by FlightListItem so the analysis endpoint and list endpoint agree.
+        response.setScore(extractPerformanceScore(analysis.getPerformanceJson()));
+        response.setPerformanceLevel(extractPerformanceLevel(analysis.getPerformanceJson()));
+        response.setProfile(extractPaasProfile(analysis.getFeedbackJson()));
         return response;
     }
 
