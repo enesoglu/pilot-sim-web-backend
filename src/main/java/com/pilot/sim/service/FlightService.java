@@ -76,6 +76,9 @@ public class FlightService {
     private static final Set<String> ALLOWED_VIDEO_EXTENSIONS = Set.of(
             ".mp4", ".webm", ".mov", ".mkv"
     );
+    private static final Set<String> ALLOWED_CREW_IDS = Set.of(
+            "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9", "c10", "c11", "c13"
+    );
 
     /**
      * Upload a flight CSV, create DB records, then kick off async analysis.
@@ -85,6 +88,10 @@ public class FlightService {
                 .orElseThrow(() -> new IllegalArgumentException("User not found: " + userId));
         Scenario scenario = scenarioRepository.findById(scenarioId)
                 .orElseThrow(() -> new IllegalArgumentException("Scenario not found: " + scenarioId));
+        if (Boolean.FALSE.equals(scenario.getActive())) {
+            throw new IllegalArgumentException("Scenario is inactive and cannot accept uploads: " + scenarioId);
+        }
+        String normalizedCrewId = normalizeCrewId(crewId);
 
         User currentUser = currentUserDetails.user();
 
@@ -101,7 +108,7 @@ public class FlightService {
                 .user(user)
                 .scenario(scenario)
                 .status("PENDING")
-                .crewId(crewId)
+                .crewId(normalizedCrewId)
                 .build();
         flight = flightRepository.save(flight);
 
@@ -136,7 +143,7 @@ public class FlightService {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                flightAnalysisService.analyzeAsync(flightId, savedPath, fname, crewId, jobId);
+                flightAnalysisService.analyzeAsync(flightId, savedPath, fname, normalizedCrewId, jobId);
             }
         });
 
@@ -266,7 +273,7 @@ public class FlightService {
 
     @Transactional(readOnly = true)
     public List<FlightEpochResponse> getEpochs(Long flightId) {
-        return flightEpochRepository.findByFlightId(flightId)
+        return flightEpochRepository.findByFlightIdOrderByEpochIndexAsc(flightId)
                 .stream()
                 .map(epoch -> {
                     FlightEpochResponse r = epochMapper.toResponse(epoch);
@@ -558,6 +565,17 @@ public class FlightService {
         } catch (IOException e) {
             throw new RuntimeException("File storage failed", e);
         }
+    }
+
+    private String normalizeCrewId(String crewId) {
+        if (crewId == null) {
+            throw new IllegalArgumentException("Crew ID is required");
+        }
+        String normalized = crewId.trim().toLowerCase();
+        if (!ALLOWED_CREW_IDS.contains(normalized)) {
+            throw new IllegalArgumentException("Invalid crew ID. Allowed values: " + String.join(", ", ALLOWED_CREW_IDS));
+        }
+        return normalized;
     }
 
 }

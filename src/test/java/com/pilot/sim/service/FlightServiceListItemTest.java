@@ -1,9 +1,11 @@
 package com.pilot.sim.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.pilot.sim.dto.response.FlightEpochResponse;
 import com.pilot.sim.dto.response.FlightListItemResponse;
 import com.pilot.sim.entity.Flight;
 import com.pilot.sim.entity.FlightAnalysis;
+import com.pilot.sim.entity.FlightEpoch;
 import com.pilot.sim.entity.Scenario;
 import com.pilot.sim.entity.User;
 import com.pilot.sim.mapper.FlightAnalysisMapper;
@@ -20,6 +22,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -147,5 +151,20 @@ class FlightServiceListItemTest {
 
         assertThat(result).hasSize(1);
         assertThat(result.get(0).getKnownReplay()).isTrue();
+    }
+
+    @Test
+    void getEpochs_readsEpochsInTimelineOrder() {
+        FlightEpoch epoch = FlightEpoch.builder().id(1L).epochIndex(2).build();
+        FlightEpochResponse response = new FlightEpochResponse();
+
+        when(flightEpochRepository.findByFlightIdOrderByEpochIndexAsc(42L)).thenReturn(List.of(epoch));
+        when(epochMapper.toResponse(epoch)).thenReturn(response);
+
+        List<FlightEpochResponse> result = service.getEpochs(42L);
+
+        assertThat(result).containsExactly(response);
+        verify(flightEpochRepository).findByFlightIdOrderByEpochIndexAsc(42L);
+        verify(flightEpochRepository, never()).findByFlightId(42L);
     }
 }
