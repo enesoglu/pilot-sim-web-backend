@@ -9,11 +9,11 @@ What it does
    database. Cascade-deletes flight_epochs / flight_analyses /
    flight_processing_jobs / flight_files first to satisfy FK constraints.
 2. Registers one PILOT user per (crew, seat) pair found in
-   ``fixtures/generated-demo-packages/demo-clean/``.
+   ``fixtures/generated-demo-packages/demo-clean/``, skipping any pair
+   listed in EXCLUDED_PILOT_PAIRS (default: c1 seat-0).
    Re-running is safe: existing users are detected and re-used.
-3. Logs each pilot in, picks 3–6 of their available demo-clean ZIPs
-   (weighted to give realistic coverage — most pilots upload most
-   scenarios, a couple of "low coverage" pilots upload fewer).
+3. Uploads ALL available demo-clean ZIPs for each included pilot so the
+   jury sees complete scenario coverage.
 4. Optionally sprinkles a few demo-partial uploads in for data-quality
    diversity (cognitive-only or stress+cognitive only).
 5. Polls each upload until COMPLETED (or FAILED) and reports stats.
@@ -71,9 +71,12 @@ VALID_SCENARIO_IDS = {1, 2, 3, 5, 6, 7}
 POLL_INTERVAL_S   = 1.0
 POLL_TIMEOUT_S    = 45.0
 
-# Coverage knobs — tweak here to taste:
-# - MIN_UPLOADS / MAX_UPLOADS controls how many flights per pilot
+# Pilots to completely exclude from demo seeding (no registration, no uploads).
+EXCLUDED_PILOT_PAIRS: frozenset[tuple[str, int]] = frozenset({("c1", 0)})
+
+# Coverage knobs:
 # - PARTIAL_PROB controls the chance a pilot also gets a demo-partial flight
+# - MIN/MAX_UPLOADS are kept for the partial-only fallback path
 MIN_UPLOADS    = 3
 MAX_UPLOADS    = 6
 PARTIAL_PROB   = 0.35
@@ -286,17 +289,19 @@ def upload_and_wait(p: Pilot, pkg: PackageRef) -> tuple[bool, str]:
 # ── Coverage planning ─────────────────────────────────────────────────────────
 
 def pick_uploads(clean_for_pilot: list[PackageRef], partial_for_pilot: list[PackageRef], rng: random.Random) -> list[PackageRef]:
-    """Pick a realistic subset of this pilot's flights."""
+    """Upload ALL available clean packages for this pilot.
+
+    For pilots that have no clean packages at all (edge case), fall back to
+    all of their valid partial packages instead.  A small random subset of
+    partial packages may also be appended to clean pilots so the
+    data-coverage chips show some variation during the demo.
+    """
     if not clean_for_pilot:
-        return list(partial_for_pilot[:MAX_UPLOADS])
-    # 80% of pilots upload 3..MAX, 20% upload 1..MIN-1 ("low coverage" student)
-    if rng.random() < 0.20:
-        n = rng.randint(1, max(1, MIN_UPLOADS - 1))
-    else:
-        n = rng.randint(MIN_UPLOADS, min(MAX_UPLOADS, len(clean_for_pilot)))
-    chosen = rng.sample(clean_for_pilot, k=min(n, len(clean_for_pilot)))
-    # Add a partial flight to ~35% of pilots so the data-coverage chips show
-    # some variation in the demo.
+        # No clean packages — include all valid partials for this pilot.
+        return list(partial_for_pilot)
+    # Always upload every clean package (full scenario coverage for the jury).
+    chosen = list(clean_for_pilot)
+    # Optionally append one partial flight (~35 % of pilots) for variety.
     if partial_for_pilot and rng.random() < PARTIAL_PROB:
         chosen.append(rng.choice(partial_for_pilot))
     return chosen
@@ -331,12 +336,15 @@ def main():
     clean_pkgs, partial_pkgs = discover_packages()
     pilot_keys: set[tuple[str, int]] = set()
     for pkg in clean_pkgs:
-        pilot_keys.add((pkg.crew, pkg.seat))
+        if (pkg.crew, pkg.seat) not in EXCLUDED_PILOT_PAIRS:
+            pilot_keys.add((pkg.crew, pkg.seat))
     for pkg in partial_pkgs:
-        pilot_keys.add((pkg.crew, pkg.seat))
+        if (pkg.crew, pkg.seat) not in EXCLUDED_PILOT_PAIRS:
+            pilot_keys.add((pkg.crew, pkg.seat))
     pilots = [make_pilot(c, s) for (c, s) in sorted(pilot_keys, key=lambda t: (int(t[0][1:]), t[1]))]
+    excluded_label = ", ".join(f"{c}_s{s}" for c, s in sorted(EXCLUDED_PILOT_PAIRS))
     print(f"  ▸ Discovered {len(clean_pkgs)} clean + {len(partial_pkgs)} partial packages "
-          f"→ {len(pilots)} unique pilots")
+          f"→ {len(pilots)} unique pilots  (excluded: {excluded_label})")
 
     rng = random.Random(RANDOM_SEED)
     plan: list[tuple[Pilot, list[PackageRef]]] = []
